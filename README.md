@@ -1,0 +1,159 @@
+# QubitStead Policy-Vault
+
+**Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana devnet. Developer-reviewed, not independently audited.**
+
+[![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
+[![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
+[![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Live Demos](https://img.shields.io/badge/live%20demos-qubitstead.com-orange)](https://qubitstead.com/vault-factory)
+
+Live demos: [Vault Factory](https://qubitstead.com/vault-factory) · [Break the Cap](https://qubitstead.com/break-the-cap) · [Collapse Cash Notes](https://qubitstead.com/cash-notes) · [Lean 4 proofs](https://qubitstead.com/security#lean4-badge) · Main release pack: [github.com/Nagesy7/qubitstead](https://github.com/Nagesy7/qubitstead)
+
+Quantum-safe spend guardrails for Solana wallets and AI agents, enforced **on-chain** by a single sBPF program written in Rust (`pinocchio`, no allocator, `no_std`). This repository lets anyone independently rebuild the deployed bytecode, rerun the adversarial test suite and the policy codec tests, and check the formal proofs.
+
+## Architecture
+
+One program, three products:
+
+| Product | How it works |
+|---|---|
+| **AI-Agent Spend Guardrails** | The owner keeps an offline post-quantum root key (WOTS+ one-time signatures under a Merkle tree). An AI agent or trading bot only receives a *delegate* key that can spend within on-chain limits: a per-transaction maximum and a rolling two-window epoch cap, per mint, plus an allowlist of target programs. The delegate can never raise its own caps, approve or re-assign token authorities, close accounts, or drain rent. An optional *watchtower* key can pause (freeze) the vault but can never move funds. |
+| **One-Time Collapse Cash Notes** | A sender locks SOL in a note PDA committed to a one-time WOTS+ key. The recipient redeems it with a signature bound to their own recipient address, so a mempool front-runner cannot redirect the payout. The note is burned on redemption. |
+| **Legacy Mode Heir Recovery** | The owner names an heir and a heartbeat interval. If the heartbeat lapses past the interval, the heir can recover the vault's SOL and SPL tokens, even while the vault is frozen. |
+
+### Instruction set
+
+| Disc | Instruction | Who can call it |
+|---|---|---|
+| `0x00` | InitializeVault | Vault owner (sets the root commitment, delegate, watchtower, heir and policy) |
+| `0x01` | DelegateExecuteCpi | Stored delegate, within per-tx and rolling epoch caps and the program allowlist |
+| `0x02` | RootAction | Owner's offline WOTS+ root (freeze, unfreeze, policy changes, rotations) |
+| `0x03` | WatchtowerFreeze | Stored watchtower (pause only; cannot move funds or unfreeze) |
+| `0x04` | HeartbeatCheckIn | Stored heartbeat key (not the delegate); resets the Legacy Mode countdown |
+| `0x05` | DuressTrigger | Stored duress key; one-time payout capped by the duress honeypot cap, then freezes the vault |
+| `0x06` | HeirRecover | Named heir, only after the heartbeat has lapsed |
+| `0x07` | InitCashNote | Note sender |
+| `0x08` | RedeemCashNote | Note recipient, with a WOTS+ signature bound to the recipient address |
+| `0x09` | DelegateTransferSol | Stored delegate, within the same caps |
+
+Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 503).
+
+## On-chain devnet addresses
+
+| Item | Value |
+|---|---|
+| Cluster | Solana devnet |
+| Policy-Vault program ID | [`kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub`](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet) |
+| Break the Cap honeypot vault PDA | [`9UtYQSiuMcbMTGw8J5TCLFaSwuKfa2rcRVMr167KzyX5`](https://explorer.solana.com/address/9UtYQSiuMcbMTGw8J5TCLFaSwuKfa2rcRVMr167KzyX5?cluster=devnet) |
+| Public CTF delegate (Break the Cap) | `GfzxVs55ifvXkzBEk9sjT4vo8Zccekk9q8SZk56dLjxy` |
+| Reproducible binary SHA-256 (`policy_vault.so`) | `9aada92d68475790d0350997074bce38a476ccef87281a30dd6f72ebcec4b3d5` |
+| Size | 52,488 bytes |
+| Toolchain | Agave `cargo-build-sbf` 4.5.0 (platform-tools v1.57), `--arch v3` |
+
+The Break the Cap demo publishes this devnet delegate so anyone can try to drain the honeypot vault; the on-chain policy is what limits it.
+
+## Zero Admin Keys / Non-Custodial Verification
+
+The program has **no global administrator, no hardcoded privileged key, and no hidden instruction**. Every key that can act on a vault is chosen by that vault's owner at initialization and stored inside that vault's own PDA.
+
+Check it yourself in [`program/src/lib.rs`](program/src/lib.rs):
+
+1. **The dispatch table is closed (lines 480-505).** `process_instruction` accepts exactly ten instruction discriminators (`0x00` to `0x09`): InitializeVault, DelegateExecuteCpi, RootAction, WatchtowerFreeze, HeartbeatCheckIn, DuressTrigger, HeirRecover, InitCashNote, RedeemCashNote, DelegateTransferSol. Any other discriminator returns `InvalidInstruction` (line 503).
+2. **The owner's root is set by the owner (line 606).** At initialization the vault stores the `l_root_commitment`: the Merkle root of the owner's offline WOTS+ keys, supplied in the init instruction. No other key is compiled into the program.
+3. **Privileged changes require that root (lines 937 and 951).** `ix_root_action` loads the vault's own `l_root_commitment` and verifies the WOTS+ Merkle signature against it. The signed digest is domain-separated by `"QS-PV-v1"`, chain id, program id, vault PDA, root nonce, action tag and payload, and nonces and leaf indices are strictly monotonic, so signatures cannot be replayed or reused across vaults.
+4. **Only the root can unfreeze or change policy.** Freeze, unfreeze, watchtower rotation, policy changes and root rotation are all `RootAction` variants that pass the check in step 3.
+5. **The watchtower can only pause (lines 1175-1200).** `ix_watchtower_freeze` requires the signer to equal the vault's stored watchtower (line 1194) and only sets `STATUS_FROZEN` (line 1199). It has no code path that moves funds or unfreezes.
+6. **The delegate is bounded (lines 684 and 1577-1578).** Delegate spends must be signed by the vault's stored delegate and are checked against the per-transaction and rolling epoch caps. A frozen vault rejects delegate spends (ATK-12).
+7. **No hardcoded addresses.** The only program addresses in the source are the public SPL Token and Token-2022 program IDs (lines 27-30).
+
+> [!IMPORTANT]
+> **Honest caveat, stated plainly: the Rust source code contains zero admin keys and zero backdoors, but the devnet deployment itself is still upgradeable.** The program account is owned by `BPFLoaderUpgradeab1e11111111111111111111111`, and its ProgramData account currently has an upgrade authority set. Whoever holds that authority could deploy different bytecode. You can check this on-chain:
+>
+> ```bash
+> solana program show kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub --url devnet
+> ```
+>
+> Once the deployer revokes upgrade authority (`solana program set-upgrade-authority --final`), the "Authority" field reads `none` and the bytecode becomes immutable. Until then, the zero-admin-key guarantee applies to the published bytecode verified below, not to future upgrades.
+
+## Verify it in one command
+
+```bash
+git clone https://github.com/Nagesy7/qubitstead-policy-vault
+cd qubitstead-policy-vault
+./verify.sh
+```
+
+`verify.sh` runs four gates and exits non-zero if any fails:
+
+| Gate | What it checks |
+|---|---|
+| 1. Reproducible build and binary parity | Builds `program/` with `cargo-build-sbf --arch v3` and checks that the SHA-256 of the result equals `9aada92d...b3d5`. Optionally, `CHECK_DEVNET=1 ./verify.sh` also dumps the live devnet program and compares its hash. |
+| 2. Mollusk adversarial suite (`tests/`) | ATK-01..14 and ATK-16..20 must be rejected, and CTL-01..06 must pass, including Cash Note redemption. The suite builds `tests/mock-cpi`, a test-only mock SPL Token / reentrancy target. ATK-15 (QS-Policy canonical encoding) is covered in gate 3. |
+| 3. QS-Policy v1 codec (`dsl/`) | Strict text/binary bijection plus 16 spoof and non-canonical vectors rejected. |
+| 4. Lean 4 proofs (`formal-proofs/PolicyVault.lean`) | 7 top-level theorems, 0 `sorry`, standard axioms only. |
+
+All build output goes to a temporary directory outside the repository (override with `PV_BUILD_DIR`), and any generated program keypair file is deleted immediately.
+
+Check file integrity against [CHECKSUMS.sha256](CHECKSUMS.sha256):
+
+```bash
+sha256sum -c CHECKSUMS.sha256
+```
+
+### Requirements
+
+- Agave / Solana `cargo-build-sbf` 4.5.0 with platform-tools v1.57 (other versions may produce a different binary hash)
+- Rust stable with edition 2024 support (1.95 used here) for the Mollusk host tests
+- Node.js 20+ for the QS-Policy tests
+- Lean 4 (`lean` on `PATH` or via `elan`) for the proofs
+
+### Compare against devnet by hand
+
+```bash
+solana program dump kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub onchain.so --url devnet
+sha256sum onchain.so
+# expect 9aada92d68475790d0350997074bce38a476ccef87281a30dd6f72ebcec4b3d5
+```
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [`program/`](program/src/lib.rs) | On-chain sBPF program (Rust, pinocchio) |
+| [`tests/`](tests/tests/adversarial.rs) | Mollusk SVM adversarial + control suite |
+| [`tests/mock-cpi/`](tests/mock-cpi/src/lib.rs) | Test-only mock CPI target (not deployed) |
+| [`formal-proofs/PolicyVault.lean`](formal-proofs/PolicyVault.lean) | Lean 4 proofs of the guardrail invariants |
+| [`dsl/qs-policy.mjs`](dsl/qs-policy.mjs) | QS-Policy v1 canonical bijective codec |
+| [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
+| [`verify.sh`](verify.sh) | One-command verification |
+| [`CHECKSUMS.sha256`](CHECKSUMS.sha256) | SHA-256 of every tracked file in this repository |
+
+## Formal proofs
+
+`formal-proofs/PolicyVault.lean` proves seven theorems about a model of the on-chain state transitions:
+
+1. `rolling_window_cap_bound`: accepted delegate spend keeps the rolling two-window total within the epoch cap.
+2. `rolling_window_blocks_2x_boundary_burst`: the epoch boundary cannot be straddled to spend twice the cap.
+3. `delegate_cannot_escalate_policy`: delegate spends never change the policy fields.
+4. `delegate_trace_preserves_policy`: the same holds across any sequence of delegate spends.
+5. `frozen_blocks_delegate_preserves_heir_recovery`: freezing blocks the delegate but never blocks heir recovery once the heartbeat has lapsed.
+6. `root_action_leaf_strictly_monotonic`: an accepted root action strictly advances the minimum leaf index.
+7. `same_root_trace_leaf_strictly_increasing`: leaf indices strictly increase across a trace of accepted actions under the same root.
+
+## Threat Model / Honest Scope
+
+| Claim | Scope |
+|---|---|
+| Zero admin keys / zero backdoors | Applies to the published Rust source and the bytecode with SHA-256 `9aada92d...b3d5`. The **devnet** deployment is still upgradeable until the upgrade authority is revoked (see the caveat above). |
+| Delegate limits | Enforced on-chain for delegate instructions only. The owner's offline root can always change policy. |
+| Post-quantum | The owner's root actions and cash-note redemptions use hash-based WOTS+ signatures. Delegate, watchtower and Solana transaction signatures are ordinary Ed25519 and are **not** post-quantum. |
+| Formal proofs | The Lean 4 theorems prove properties of a model of the state transitions, not of the compiled sBPF bytecode. |
+| Audit status | Developer-reviewed, **not independently audited**. The post-quantum constructions are novel. |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+---
+QubitStead is an experiment. Developer-reviewed, not independently audited.

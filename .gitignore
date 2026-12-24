@@ -1,0 +1,26 @@
+# Build artifacts (verification builds outside the repo, but ignore strays)
+target/
+**/target/
+sbf-out/
+*.so
+*.o
+
+# Never commit keys or secrets
+*-key?air.json
+*key?air*.json
+*key*.json
+*.key
+*.pem
+.env
+.env*
+
+# Lean build output
+*.olean
+*.ilean
+
+# Node
+node_modules/
+
+# Editor / OS
+.DS_Store
+*.swp
