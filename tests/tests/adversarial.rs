@@ -40,7 +40,12 @@ const ERR_WATCHTOWER_FREEZE_ONLY: u32 = 18;
 const ERR_HEIR_NOT_READY: u32 = 19;
 const ERR_DURESS_ALREADY_USED: u32 = 20;
 const ERR_INVALID_CASH_NOTE: u32 = 22;
+const ERR_UNAUTHORIZED: u32 = 3;
+const ERR_CASH_NOTE_BURNED: u32 = 23;
 const ERR_LEAF_INDEX_REUSED: u32 = 25;
+const ERR_CASH_NOTE_EXPIRED: u32 = 26;
+const ERR_CASH_NOTE_NOT_EXPIRED: u32 = 27;
+const ERR_CASH_NOTE_NO_EXPIRY: u32 = 28;
 
 // Instruction discriminators
 const IX_INIT_VAULT: u8 = 0;
@@ -53,6 +58,7 @@ const IX_HEIR_RECOVER: u8 = 6;
 const IX_INIT_CASH_NOTE: u8 = 7;
 const IX_REDEEM_CASH_NOTE: u8 = 8;
 const IX_DELEGATE_TRANSFER_SOL: u8 = 9;
+const IX_RECLAIM_CASH_NOTE: u8 = 10;
 
 // RootAction tags
 const ACTION_FREEZE: u8 = 1;
@@ -1327,6 +1333,275 @@ fn run_full_adversarial_and_control_suite() {
         );
         assert_custom_err(&w.exec(&bad_init_ix), ERR_INVALID_IX, "CTL-06 init delegate==hb");
     }
+    // =========================================================================
+    // v1.2 CASH NOTE EXPIRY + CREATOR RECLAIM (NOTE-2, NOTE-3, ATK-21..24)
+    // =========================================================================
+    {
+        let mut w = World::new(10_000);
+
+        // --- Case A: Forever bearer note (expires_at == 0 via explicit 49B data) ---
+        let tree_forever = WotsMerkleTree::new(sha(&[b"v12-forever-bearer-note"]), 0);
+        let comm_forever = tree_forever.root;
+        let (pda_forever, bump_forever) =
+            Address::find_program_address(&[b"qs-note-v1", &comm_forever], &PROGRAM_ID);
+        w.put(&pda_forever, Account::default());
+
+        let mut init_forever = vec![IX_INIT_CASH_NOTE];
+        init_forever.extend_from_slice(&comm_forever);
+        init_forever.push(bump_forever);
+        init_forever.extend_from_slice(&250_000_000u64.to_le_bytes()); // 0.25 SOL
+        init_forever.extend_from_slice(&0i64.to_le_bytes()); // explicit expires_at = 0
+        let ix_init_forever = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_forever,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(pda_forever, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        let r_init_forever = w.exec(&ix_init_forever);
+        assert!(r_init_forever.raw_result.is_ok(), "v1.2 InitCashNote (forever) failed: {:?}", r_init_forever.raw_result);
+        assert_eq!(w.get(&pda_forever).data.len(), 89, "CashNote PDA must be 89 bytes");
+        let rent_89 = w.get(&pda_forever).lamports - 250_000_000;
+        println!("CashNote 89-byte PDA rent-exempt minimum: {} lamports ({:.6} SOL)", rent_89, rent_89 as f64 / 1e9);
+        cu_rows.push(("NOTE-1a", "InitCashNote (89B forever, expires_at=0)", r_init_forever.compute_units_consumed));
+
+        // ATK-21: Creator tries to reclaim a forever note even far in the future -> MUST FAIL!
+        w.mollusk.sysvars.clock.unix_timestamp = 999_999_999;
+        let ix_reclaim_forever = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![
+                AccountMeta::new(pda_forever, false),
+                AccountMeta::new(w.payer, true),
+            ],
+        );
+        let r_rec_forever = w.exec(&ix_reclaim_forever);
+        assert_custom_err(&r_rec_forever, ERR_CASH_NOTE_NO_EXPIRY, "ATK-21 reclaim forever note");
+        cu_rows.push(("ATK-21", "ReclaimCashNote on forever note rejected", r_rec_forever.compute_units_consumed));
+
+        // Forever note still redeems cleanly (gasless, non-signer recipient)
+        let digest_f = sha(&[b"QS-NOTE-v1", pda_forever.as_ref(), w.heir.as_ref()]);
+        let (sig_f, _) = tree_forever.sign(0, &digest_f);
+        let mut redeem_f = vec![IX_REDEEM_CASH_NOTE];
+        redeem_f.extend_from_slice(&sig_f);
+        let ix_redeem_f = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &redeem_f,
+            vec![AccountMeta::new(pda_forever, false), AccountMeta::new(w.heir, false)],
+        );
+        let r_redeem_f = w.exec(&ix_redeem_f);
+        assert!(r_redeem_f.raw_result.is_ok(), "v1.2 RedeemCashNote (forever) failed: {:?}", r_redeem_f.raw_result);
+        assert_eq!(w.get(&pda_forever).lamports, 0);
+        // Double-redeem & post-burn reclaim both fail with CashNoteAlreadyBurned
+        assert_custom_err(&w.exec(&ix_redeem_f), ERR_CASH_NOTE_BURNED, "forever double-redeem");
+        assert_custom_err(&w.exec(&ix_reclaim_forever), ERR_CASH_NOTE_BURNED, "forever post-redeem reclaim");
+
+        // --- Case B: InitCashNote expiry input validation ---
+        w.mollusk.sysvars.clock.unix_timestamp = 10_000;
+        let bad_comm = sha(&[b"v12-bad-expiry-note"]);
+        let (bad_pda, bad_bump) =
+            Address::find_program_address(&[b"qs-note-v1", &bad_comm], &PROGRAM_ID);
+        w.put(&bad_pda, Account::default());
+
+        // Negative expires_at -> InvalidInstruction
+        let mut init_neg = vec![IX_INIT_CASH_NOTE];
+        init_neg.extend_from_slice(&bad_comm);
+        init_neg.push(bad_bump);
+        init_neg.extend_from_slice(&100_000u64.to_le_bytes());
+        init_neg.extend_from_slice(&(-1i64).to_le_bytes());
+        let ix_neg = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_neg,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(bad_pda, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        assert_custom_err(&w.exec(&ix_neg), ERR_INVALID_IX, "InitCashNote negative expires_at");
+
+        // expires_at == now (not strictly in the future) -> CashNoteExpired
+        let mut init_now = vec![IX_INIT_CASH_NOTE];
+        init_now.extend_from_slice(&bad_comm);
+        init_now.push(bad_bump);
+        init_now.extend_from_slice(&100_000u64.to_le_bytes());
+        init_now.extend_from_slice(&10_000i64.to_le_bytes());
+        let ix_now = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_now,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(bad_pda, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        assert_custom_err(&w.exec(&ix_now), ERR_CASH_NOTE_EXPIRED, "InitCashNote expires_at == now");
+
+        // Trailing garbage length (42B payload) -> InvalidInstruction
+        let mut init_junk = vec![IX_INIT_CASH_NOTE];
+        init_junk.extend_from_slice(&bad_comm);
+        init_junk.push(bad_bump);
+        init_junk.extend_from_slice(&100_000u64.to_le_bytes());
+        init_junk.push(0xAA);
+        let ix_junk = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_junk,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(bad_pda, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        assert_custom_err(&w.exec(&ix_junk), ERR_INVALID_IX, "InitCashNote 42B trailing junk");
+
+        // --- Case C: Expiring note redeemed BEFORE expiry (still gasless / non-signer recipient!) ---
+        let tree_pre = WotsMerkleTree::new(sha(&[b"v12-expiring-redeem-before"]), 0);
+        let comm_pre = tree_pre.root;
+        let (pda_pre, bump_pre) =
+            Address::find_program_address(&[b"qs-note-v1", &comm_pre], &PROGRAM_ID);
+        w.put(&pda_pre, Account::default());
+
+        let mut init_pre = vec![IX_INIT_CASH_NOTE];
+        init_pre.extend_from_slice(&comm_pre);
+        init_pre.push(bump_pre);
+        init_pre.extend_from_slice(&300_000_000u64.to_le_bytes()); // 0.3 SOL
+        init_pre.extend_from_slice(&20_000i64.to_le_bytes()); // expires_at = 20_000
+        let ix_init_pre = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_pre,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(pda_pre, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        let r_init_exp = w.exec(&ix_init_pre);
+        assert!(r_init_exp.raw_result.is_ok(), "v1.2 InitCashNote (expiring) failed: {:?}", r_init_exp.raw_result);
+        cu_rows.push(("NOTE-2a", "InitCashNote (89B expiring)", r_init_exp.compute_units_consumed));
+
+        // 1s before expiry: reclaim MUST FAIL, redeem MUST SUCCEED
+        w.mollusk.sysvars.clock.unix_timestamp = 19_999;
+        let ix_reclaim_early = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![AccountMeta::new(pda_pre, false), AccountMeta::new(w.payer, true)],
+        );
+        let r_early = w.exec(&ix_reclaim_early);
+        assert_custom_err(&r_early, ERR_CASH_NOTE_NOT_EXPIRED, "ATK-22 early reclaim before expiry");
+        cu_rows.push(("ATK-22", "ReclaimCashNote before expiry rejected", r_early.compute_units_consumed));
+
+        let digest_pre = sha(&[b"QS-NOTE-v1", pda_pre.as_ref(), w.heir.as_ref()]);
+        let (sig_pre, _) = tree_pre.sign(0, &digest_pre);
+        let mut redeem_pre = vec![IX_REDEEM_CASH_NOTE];
+        redeem_pre.extend_from_slice(&sig_pre);
+        let ix_redeem_pre = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &redeem_pre,
+            vec![AccountMeta::new(pda_pre, false), AccountMeta::new(w.heir, false)], // non-signer recipient!
+        );
+        let heir_before_pre = w.get(&w.heir).lamports;
+        let r_redeem_pre = w.exec(&ix_redeem_pre);
+        assert!(r_redeem_pre.raw_result.is_ok(), "v1.2 RedeemCashNote before expiry failed: {:?}", r_redeem_pre.raw_result);
+        assert_eq!(w.get(&w.heir).lamports, heir_before_pre + 300_000_000 + rent_89);
+        assert_eq!(w.get(&pda_pre).lamports, 0);
+        cu_rows.push(("NOTE-2b", "RedeemCashNote before expiry (gasless)", r_redeem_pre.compute_units_consumed));
+
+        // Even after t >= expires_at, already-redeemed note cannot be reclaimed
+        w.mollusk.sysvars.clock.unix_timestamp = 20_000;
+        assert_custom_err(&w.exec(&ix_reclaim_early), ERR_CASH_NOTE_BURNED, "reclaim after redeem");
+
+        // --- Case D: Expiring note expires -> Redeem fails closed, Creator reclaims full lamports + rent ---
+        w.mollusk.sysvars.clock.unix_timestamp = 10_000;
+        let tree_exp = WotsMerkleTree::new(sha(&[b"v12-expiring-reclaim-after"]), 0);
+        let comm_exp = tree_exp.root;
+        let (pda_exp, bump_exp) =
+            Address::find_program_address(&[b"qs-note-v1", &comm_exp], &PROGRAM_ID);
+        w.put(&pda_exp, Account::default());
+
+        let mut init_exp = vec![IX_INIT_CASH_NOTE];
+        init_exp.extend_from_slice(&comm_exp);
+        init_exp.push(bump_exp);
+        init_exp.extend_from_slice(&500_000_000u64.to_le_bytes()); // 0.5 SOL
+        init_exp.extend_from_slice(&20_000i64.to_le_bytes()); // expires_at = 20_000
+        let ix_init_exp = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &init_exp,
+            vec![
+                AccountMeta::new(w.payer, true),
+                AccountMeta::new(pda_exp, false),
+                AccountMeta::new_readonly(SYSTEM_ID, false),
+            ],
+        );
+        assert!(w.exec(&ix_init_exp).raw_result.is_ok(), "v1.2 InitCashNote (Case D) failed");
+        let note_total_lamports = w.get(&pda_exp).lamports;
+        assert_eq!(note_total_lamports, 500_000_000 + rent_89);
+
+        // Advance to exact expiry boundary t = 20_000
+        w.mollusk.sysvars.clock.unix_timestamp = 20_000;
+
+        // ATK-23: RedeemCashNote with valid WOTS+ sig AFTER expiry -> MUST FAIL with CashNoteExpired!
+        let digest_exp = sha(&[b"QS-NOTE-v1", pda_exp.as_ref(), w.heir.as_ref()]);
+        let (sig_exp, _) = tree_exp.sign(0, &digest_exp);
+        let mut redeem_exp = vec![IX_REDEEM_CASH_NOTE];
+        redeem_exp.extend_from_slice(&sig_exp);
+        let ix_redeem_exp = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &redeem_exp,
+            vec![AccountMeta::new(pda_exp, false), AccountMeta::new(w.heir, false)],
+        );
+        let r_redeem_exp = w.exec(&ix_redeem_exp);
+        assert_custom_err(&r_redeem_exp, ERR_CASH_NOTE_EXPIRED, "ATK-23 redeem after expiry");
+        cu_rows.push(("ATK-23", "RedeemCashNote after expiry rejected", r_redeem_exp.compute_units_consumed));
+
+        // ATK-24a: Wrong creator (attacker signs) -> MUST FAIL with Unauthorized!
+        let ix_wrong_creator = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![AccountMeta::new(pda_exp, false), AccountMeta::new(w.attacker, true)],
+        );
+        let r_wrong_creator = w.exec(&ix_wrong_creator);
+        assert_custom_err(&r_wrong_creator, ERR_UNAUTHORIZED, "ATK-24 wrong creator reclaim");
+        cu_rows.push(("ATK-24", "ReclaimCashNote wrong creator rejected", r_wrong_creator.compute_units_consumed));
+
+        // ATK-24b: Unsigned creator -> MUST FAIL with Unauthorized!
+        let ix_unsigned_creator = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![AccountMeta::new(pda_exp, false), AccountMeta::new(w.payer, false)],
+        );
+        assert_custom_err(&w.exec(&ix_unsigned_creator), ERR_UNAUTHORIZED, "ATK-24 unsigned creator reclaim");
+
+        // ATK-24c: Self-transfer note_pda == creator -> DuplicateAccount
+        let ix_self_reclaim = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![AccountMeta::new(pda_exp, false), AccountMeta::new(pda_exp, false)],
+        );
+        assert_custom_err(&w.exec(&ix_self_reclaim), ERR_DUPLICATE_ACCOUNT, "ATK-24 self reclaim");
+
+        // NOTE-3: Valid ReclaimCashNote by creator after expiry -> full lamports + rent returned, PDA burned!
+        let creator_before = w.get(&w.payer).lamports;
+        let ix_reclaim_ok = Instruction::new_with_bytes(
+            PROGRAM_ID,
+            &[IX_RECLAIM_CASH_NOTE],
+            vec![AccountMeta::new(pda_exp, false), AccountMeta::new(w.payer, true)],
+        );
+        let r_reclaim_ok = w.exec(&ix_reclaim_ok);
+        assert!(r_reclaim_ok.raw_result.is_ok(), "NOTE-3 ReclaimCashNote failed: {:?}", r_reclaim_ok.raw_result);
+        assert_eq!(w.get(&w.payer).lamports, creator_before + note_total_lamports);
+        assert_eq!(w.get(&pda_exp).lamports, 0);
+        assert_eq!(w.get(&pda_exp).data[48], 1, "reclaimed note must be marked burned");
+        assert!(w.get(&pda_exp).data[..48].iter().all(|&b| b == 0), "reclaimed note prefix must be zeroed");
+        assert!(w.get(&pda_exp).data[49..].iter().all(|&b| b == 0), "reclaimed note suffix must be zeroed");
+        cu_rows.push(("NOTE-3", "ReclaimCashNote (expired, creator)", r_reclaim_ok.compute_units_consumed));
+
+        // Double-reclaim & post-reclaim redeem both fail with CashNoteAlreadyBurned!
+        assert_custom_err(&w.exec(&ix_reclaim_ok), ERR_CASH_NOTE_BURNED, "NOTE-3 double-reclaim");
+        assert_custom_err(&w.exec(&ix_redeem_exp), ERR_CASH_NOTE_BURNED, "NOTE-3 redeem after reclaim");
+    }
+
     println!("\n================ QUBITSTEAD POLICY-VAULT MOLLUSK CU REPORT ================");
     println!("{:<8} | {:<44} | {:>10}", "Case", "Instruction / Check", "sBPF CU");
     println!("{}", "-".repeat(69));
@@ -1334,5 +1609,5 @@ fn run_full_adversarial_and_control_suite() {
         println!("{:<8} | {:<44} | {:>10}", id, desc, cu);
     }
     println!("===========================================================================");
-    println!("ALL 19/19 ATK-01..14,16..20 REJECTED + 6/6 CTL-01..06 PASSED + RedeemCashNote PASSED!");
+    println!("ALL 23/23 ATK-01..14,16..24 REJECTED + 6/6 CTL-01..06 PASSED + CashNote v1.2 (Forever, Expiry, Reclaim) PASSED!");
 }

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # QubitStead Policy-Vault — one-command public verification.
 #   1. Reproducible sBPF v3 build of program/ + SHA-256 parity with the devnet binary
-#   2. Mollusk adversarial suite (ATK-01..14,16..20 rejected; CTL-01..06 pass)
+#   2. Mollusk adversarial suite (ATK-01..14,16..24 rejected; CTL-01..06 + CashNote v1.2 (Forever/Expiry/Reclaim) pass)
 #   3. QS-Policy v1 codec bijection + ATK-15 spoof rejection
 #   4. Lean 4 proof check (0 errors, 0 warnings, 0 sorry, standard axioms only)
 # Optional: CHECK_DEVNET=1 ./verify.sh   also compares the live devnet program dump.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXPECTED_SHA="9aada92d68475790d0350997074bce38a476ccef87281a30dd6f72ebcec4b3d5"
+EXPECTED_SHA="c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20"
 PROGRAM_ID="kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub"
 
 BUILD_DIR="${PV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/policy-vault-verify.XXXXXX")}"

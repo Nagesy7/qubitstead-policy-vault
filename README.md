@@ -47,8 +47,8 @@ Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 
 | Policy-Vault program ID | [`kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub`](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet) |
 | Break the Cap honeypot vault PDA | [`9UtYQSiuMcbMTGw8J5TCLFaSwuKfa2rcRVMr167KzyX5`](https://explorer.solana.com/address/9UtYQSiuMcbMTGw8J5TCLFaSwuKfa2rcRVMr167KzyX5?cluster=devnet) |
 | Public CTF delegate (Break the Cap) | `GfzxVs55ifvXkzBEk9sjT4vo8Zccekk9q8SZk56dLjxy` |
-| Reproducible binary SHA-256 (`policy_vault.so`) | `9aada92d68475790d0350997074bce38a476ccef87281a30dd6f72ebcec4b3d5` |
-| Size | 52,488 bytes |
+| Reproducible binary SHA-256 (`policy_vault.so`) | `c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20` |
+| Size | 54,136 bytes |
 | Toolchain | Agave `cargo-build-sbf` 4.5.0 (platform-tools v1.57), `--arch v3` |
 
 The Break the Cap demo publishes this devnet delegate so anyone can try to drain the honeypot vault; the on-chain policy is what limits it.
@@ -113,7 +113,7 @@ sha256sum -c CHECKSUMS.sha256
 ```bash
 solana program dump kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub onchain.so --url devnet
 sha256sum onchain.so
-# expect 9aada92d68475790d0350997074bce38a476ccef87281a30dd6f72ebcec4b3d5
+# expect c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20
 ```
 
 ## Repository layout

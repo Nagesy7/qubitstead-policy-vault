@@ -59,6 +59,7 @@ pub const IX_HEIR_RECOVER: u8 = 6;
 pub const IX_INIT_CASH_NOTE: u8 = 7;
 pub const IX_REDEEM_CASH_NOTE: u8 = 8;
 pub const IX_DELEGATE_TRANSFER_SOL: u8 = 9;
+pub const IX_RECLAIM_CASH_NOTE: u8 = 10;
 
 // RootAction tags
 pub const ACTION_FREEZE: u8 = 1;
@@ -99,6 +100,9 @@ pub enum VaultError {
     CashNoteAlreadyBurned = 23,    // RedeemCashNote
     MathOverflow = 24,
     LeafIndexReused = 25,          // ATK-19 monotonic WOTS+ leaf anti-reuse
+    CashNoteExpired = 26,          // RedeemCashNote / InitCashNote past expiry
+    CashNoteNotExpired = 27,       // ReclaimCashNote before expiry
+    CashNoteNoExpiry = 28,         // ReclaimCashNote on forever bearer note
 }
 
 impl From<VaultError> for ProgramError {
@@ -166,12 +170,17 @@ pub const OFF_MINT_POLICIES: usize = 368;
 pub const OFF_ALLOW_PROGS: usize = 1072;
 pub const VAULT_STATE_LEN: usize = 1328;
 
-// Cash Note PDA layout (49 bytes)
+// Cash Note PDA layout (89 bytes)
 // 0..8   : magic ("QS-CN-v1")
 // 8..40  : commitment ([u8; 32])
 // 40..48 : amount (u64 LE)
 // 48     : burned (u8)
-pub const CASH_NOTE_LEN: usize = 49;
+// 49..81 : creator ([u8; 32])
+// 81..89 : expires_at (i64 LE; 0 = forever bearer note, >0 = unix timestamp)
+pub const OFF_NOTE_BURNED: usize = 48;
+pub const OFF_NOTE_CREATOR: usize = 49;
+pub const OFF_NOTE_EXPIRES_AT: usize = 81;
+pub const CASH_NOTE_LEN: usize = 89;
 
 // ---------------------------------------------------------------------------
 // Helpers: Byte read/write & SHA-256 syscall
@@ -500,6 +509,7 @@ pub fn process_instruction(
         IX_DELEGATE_TRANSFER_SOL => {
             ix_delegate_transfer_sol(program_id, accounts, &instruction_data[1..])
         }
+        IX_RECLAIM_CASH_NOTE => ix_reclaim_cash_note(program_id, accounts, &instruction_data[1..]),
         _ => Err(VaultError::InvalidInstruction.into()),
     }
 }
@@ -1428,8 +1438,8 @@ fn ix_init_cash_note(
     data: &[u8],
 ) -> ProgramResult {
     // Accounts: [payer (s, w), note_pda (w), system_program]
-    // Data: commitment (32B) | bump (1B) | amount (8B LE)
-    if accounts.len() < 3 || data.len() < 41 {
+    // Data: commitment (32B) | bump (1B) | amount (8B LE) | [optional expires_at (8B i64 LE)]
+    if accounts.len() < 3 || (data.len() != 41 && data.len() != 49) {
         return Err(VaultError::InvalidInstruction.into());
     }
     let (p_slice, rest) = accounts.split_at_mut(1);
@@ -1441,6 +1451,20 @@ fn ix_init_cash_note(
     let commitment = &data[0..32];
     let bump = data[32];
     let amount = read_u64(data, 33);
+    let expires_at: i64 = if data.len() == 49 {
+        read_i64(data, 41)
+    } else {
+        0
+    };
+    if expires_at < 0 {
+        return Err(VaultError::InvalidInstruction.into());
+    }
+    if expires_at > 0 {
+        let now = Clock::get()?.unix_timestamp;
+        if expires_at <= now {
+            return Err(VaultError::CashNoteExpired.into());
+        }
+    }
 
     let rent = Rent::get()?.try_minimum_balance(CASH_NOTE_LEN)?;
     let total_lamports = rent.checked_add(amount).ok_or(VaultError::MathOverflow)?;
@@ -1466,13 +1490,15 @@ fn ix_init_cash_note(
     }
 
     let mut buf = note.try_borrow_mut()?;
-    if &buf[0..8] == CASH_NOTE_MAGIC {
+    if &buf[0..8] == CASH_NOTE_MAGIC || buf[OFF_NOTE_BURNED] != 0 {
         return Err(VaultError::InvalidCashNote.into());
     }
     buf[0..8].copy_from_slice(CASH_NOTE_MAGIC);
     buf[8..40].copy_from_slice(commitment);
     write_u64(&mut buf, 40, amount);
-    buf[48] = 0;
+    buf[OFF_NOTE_BURNED] = 0;
+    buf[OFF_NOTE_CREATOR..OFF_NOTE_CREATOR + 32].copy_from_slice(payer.address().as_ref());
+    write_i64(&mut buf, OFF_NOTE_EXPIRES_AT, expires_at);
     Ok(())
 }
 
@@ -1506,25 +1532,98 @@ fn ix_redeem_cash_note(
 
     {
         let mut buf = note.try_borrow_mut()?;
+        if buf[OFF_NOTE_BURNED] != 0 {
+            return Err(VaultError::CashNoteAlreadyBurned.into());
+        }
         if &buf[0..8] != CASH_NOTE_MAGIC {
             return Err(VaultError::InvalidCashNote.into());
         }
-        if buf[48] != 0 {
-            return Err(VaultError::CashNoteAlreadyBurned.into());
+        let expires_at = read_i64(&buf, OFF_NOTE_EXPIRES_AT);
+        if expires_at > 0 {
+            let now = Clock::get()?.unix_timestamp;
+            if now >= expires_at {
+                return Err(VaultError::CashNoteExpired.into());
+            }
         }
         let expected = read_32(&buf, 8);
         let digest = sha256(&[CASH_NOTE_SIGN_DOMAIN, note_addr.as_ref(), rec_addr.as_ref()]);
         verify_wots_merkle(&expected, &digest, 0, 0, data, &[])
             .map_err(|_| ProgramError::from(VaultError::InvalidCashNote))?;
-        // Burn on redemption: zero commitment & mark burned
+        // Burn on redemption: zero commitment/creator/expiry & mark burned
         buf.fill(0);
-        buf[48] = 1;
+        buf[OFF_NOTE_BURNED] = 1;
     }
 
     let payout = note.lamports();
     note.set_lamports(0);
     recipient.set_lamports(
         recipient
+            .lamports()
+            .checked_add(payout)
+            .ok_or(VaultError::MathOverflow)?,
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 0x0a: ReclaimCashNote (Creator reclaims expired unclaimed Cash Note)
+// ---------------------------------------------------------------------------
+
+#[inline(never)]
+fn ix_reclaim_cash_note(
+    program_id: &Address,
+    accounts: &mut [AccountView],
+    data: &[u8],
+) -> ProgramResult {
+    // Accounts: [note_pda (w), creator (s, w)]
+    // Data: empty
+    if accounts.len() < 2 || !data.is_empty() {
+        return Err(VaultError::InvalidInstruction.into());
+    }
+    let (n_slice, rest) = accounts.split_at_mut(1);
+    let note = &mut n_slice[0];
+    let creator = &mut rest[0];
+    if creator.address() == note.address() {
+        return Err(VaultError::DuplicateAccount.into());
+    }
+    if !note.owned_by(program_id)
+        || note.data_len() != CASH_NOTE_LEN
+        || !note.is_writable()
+    {
+        return Err(VaultError::InvalidCashNote.into());
+    }
+    if !creator.is_signer() || !creator.is_writable() {
+        return Err(VaultError::Unauthorized.into());
+    }
+
+    {
+        let mut buf = note.try_borrow_mut()?;
+        if buf[OFF_NOTE_BURNED] != 0 {
+            return Err(VaultError::CashNoteAlreadyBurned.into());
+        }
+        if &buf[0..8] != CASH_NOTE_MAGIC {
+            return Err(VaultError::InvalidCashNote.into());
+        }
+        let expires_at = read_i64(&buf, OFF_NOTE_EXPIRES_AT);
+        if expires_at <= 0 {
+            return Err(VaultError::CashNoteNoExpiry.into());
+        }
+        if creator.address().as_ref() != &buf[OFF_NOTE_CREATOR..OFF_NOTE_CREATOR + 32] {
+            return Err(VaultError::Unauthorized.into());
+        }
+        let now = Clock::get()?.unix_timestamp;
+        if now < expires_at {
+            return Err(VaultError::CashNoteNotExpired.into());
+        }
+        // Burn on reclaim: zero all fields & mark burned
+        buf.fill(0);
+        buf[OFF_NOTE_BURNED] = 1;
+    }
+
+    let payout = note.lamports();
+    note.set_lamports(0);
+    creator.set_lamports(
+        creator
             .lamports()
             .checked_add(payout)
             .ok_or(VaultError::MathOverflow)?,
