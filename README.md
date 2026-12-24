@@ -1,7 +1,8 @@
 # QubitStead Policy-Vault
 
-**Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana devnet. Developer-reviewed, not independently audited.**
+**Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana mainnet (permanently immutable) and devnet. Developer-reviewed, not independently audited.**
 
+[![Mainnet Program (immutable)](https://img.shields.io/badge/mainnet-4TkF89Qm%E2%80%A6YrctR%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR)
 [![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
 [![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
 [![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
@@ -39,7 +40,45 @@ One program, three products:
 
 Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 503).
 
-## On-chain devnet addresses
+## Deployments
+
+### Solana Mainnet (permanently immutable)
+
+Policy-Vault v1.2 is deployed on **Solana mainnet**, and its upgrade authority has been revoked (`--final`), so the bytecode can never be changed. The mainnet bytecode is byte-for-byte identical to the devnet deployment and to the reproducible build of this repository.
+
+| Item | Value |
+|---|---|
+| Cluster | Solana mainnet-beta |
+| Policy-Vault program ID | [`4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR`](https://explorer.solana.com/address/4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR) |
+| ProgramData account | [`6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne`](https://explorer.solana.com/address/6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne) |
+| Deployed at slot | 485,577,551 |
+| Upgrade authority | `none` (permanently immutable) |
+| Binary SHA-256 | `c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20` |
+| Size | 54,136 bytes |
+
+Verify immutability and bytecode parity (read-only):
+
+```bash
+solana program show --url mainnet-beta 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR
+# Authority: none
+
+solana program dump 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR mainnet.so --url mainnet-beta
+sha256sum mainnet.so
+# c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20
+```
+
+Or let `verify.sh` do the mainnet dump and authority check: `CHECK_MAINNET=1 ./verify.sh` (see below).
+
+### TypeScript SDK (npm)
+
+```bash
+npm install @qubitstead/policy-vault
+npx qubitstead-vault verify-program --cluster mainnet
+```
+
+[`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) is a zero-dependency SDK and CLI. It exports `MAINNET_PROGRAM_ID`, `MAINNET_PROGRAM_DATA` and `DEVNET_PROGRAM_ID`, builds the public instruction layouts, derives vault and cash-note PDAs, and verifies WOTS+ cash-note signatures.
+
+### On-chain devnet addresses
 
 | Item | Value |
 |---|---|
@@ -68,13 +107,15 @@ Check it yourself in [`program/src/lib.rs`](program/src/lib.rs):
 7. **No hardcoded addresses.** The only program addresses in the source are the public SPL Token and Token-2022 program IDs (lines 27-30).
 
 > [!IMPORTANT]
+> **The Solana mainnet deployment [`4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR`](https://explorer.solana.com/address/4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR) is permanently immutable (`Authority: none`).** The caveat below applies only to the devnet deployment.
+>
 > **Honest caveat, stated plainly: the Rust source code contains zero admin keys and zero backdoors, but the devnet deployment itself is still upgradeable.** The program account is owned by `BPFLoaderUpgradeab1e11111111111111111111111`, and its ProgramData account currently has an upgrade authority set. Whoever holds that authority could deploy different bytecode. You can check this on-chain:
 >
 > ```bash
 > solana program show kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub --url devnet
 > ```
 >
-> Once the deployer revokes upgrade authority (`solana program set-upgrade-authority --final`), the "Authority" field reads `none` and the bytecode becomes immutable. Until then, the zero-admin-key guarantee applies to the published bytecode verified below, not to future upgrades.
+> Once the upgrade authority is revoked (`solana program set-upgrade-authority --final`), the "Authority" field reads `none` and the bytecode becomes immutable. Until then, the zero-admin-key guarantee applies to the published bytecode verified below, not to future upgrades.
 
 ## Verify it in one command
 
@@ -88,7 +129,7 @@ cd qubitstead-policy-vault
 
 | Gate | What it checks |
 |---|---|
-| 1. Reproducible build and binary parity | Builds `program/` with `cargo-build-sbf --arch v3` and checks that the SHA-256 of the result equals `9aada92d...b3d5`. Optionally, `CHECK_DEVNET=1 ./verify.sh` also dumps the live devnet program and compares its hash. |
+| 1. Reproducible build and binary parity | Builds `program/` with `cargo-build-sbf --arch v3` and checks that the SHA-256 of the result equals `c9b56290...9e20`. Optionally, `CHECK_MAINNET=1 ./verify.sh` dumps the live mainnet program, compares its hash, and checks that its upgrade authority is `none`; `CHECK_DEVNET=1 ./verify.sh` does the same dump comparison on devnet. |
 | 2. Mollusk adversarial suite (`tests/`) | ATK-01..14 and ATK-16..20 must be rejected, and CTL-01..06 must pass, including Cash Note redemption. The suite builds `tests/mock-cpi`, a test-only mock SPL Token / reentrancy target. ATK-15 (QS-Policy canonical encoding) is covered in gate 3. |
 | 3. QS-Policy v1 codec (`dsl/`) | Strict text/binary bijection plus 16 spoof and non-canonical vectors rejected. |
 | 4. Lean 4 proofs (`formal-proofs/PolicyVault.lean`) | 7 top-level theorems, 0 `sorry`, standard axioms only. |
@@ -108,6 +149,14 @@ sha256sum -c CHECKSUMS.sha256
 - Node.js 20+ for the QS-Policy tests
 - Lean 4 (`lean` on `PATH` or via `elan`) for the proofs
 
+### Compare against mainnet by hand
+
+```bash
+solana program dump 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR onchain-mainnet.so --url mainnet-beta
+sha256sum onchain-mainnet.so
+# expect c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20
+```
+
 ### Compare against devnet by hand
 
 ```bash
@@ -126,7 +175,7 @@ sha256sum onchain.so
 | [`formal-proofs/PolicyVault.lean`](formal-proofs/PolicyVault.lean) | Lean 4 proofs of the guardrail invariants |
 | [`dsl/qs-policy.mjs`](dsl/qs-policy.mjs) | QS-Policy v1 canonical bijective codec |
 | [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
-| [`verify.sh`](verify.sh) | One-command verification |
+| [`verify.sh`](verify.sh) | One-command verification (optional mainnet and devnet dump parity) |
 | [`CHECKSUMS.sha256`](CHECKSUMS.sha256) | SHA-256 of every tracked file in this repository |
 
 ## Formal proofs
@@ -145,7 +194,7 @@ sha256sum onchain.so
 
 | Claim | Scope |
 |---|---|
-| Zero admin keys / zero backdoors | Applies to the published Rust source and the bytecode with SHA-256 `9aada92d...b3d5`. The **devnet** deployment is still upgradeable until the upgrade authority is revoked (see the caveat above). |
+| Zero admin keys / zero backdoors | Applies to the published Rust source and the bytecode with SHA-256 `c9b56290...9e20`. The **mainnet** deployment is permanently immutable (upgrade authority `none`). The **devnet** deployment is still upgradeable until its upgrade authority is revoked (see the caveat above). |
 | Delegate limits | Enforced on-chain for delegate instructions only. The owner's offline root can always change policy. |
 | Post-quantum | The owner's root actions and cash-note redemptions use hash-based WOTS+ signatures. Delegate, watchtower and Solana transaction signatures are ordinary Ed25519 and are **not** post-quantum. |
 | Formal proofs | The Lean 4 theorems prove properties of a model of the state transitions, not of the compiled sBPF bytecode. |
