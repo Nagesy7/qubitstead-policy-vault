@@ -165,9 +165,11 @@ await runVector("V5", "NIST FIPS 203 ML-KEM-1024 Capsule Lock & Tamper Check", a
   });
   const pt = typeof opened === "string" ? opened : (typeof opened.plaintext === "string" ? opened.plaintext : new TextDecoder().decode(opened.plaintextBytes || opened.plaintext || opened));
   assert(pt === "qubitstead-vector-5", "ML-KEM-1024 plaintext mismatch");
-  // Flip 1 character in encoded envelope + verify AAD/AEAD rejects tamper
-  const badChar = encoded.endsWith("A") ? "B" : "A";
-  const tampered = encoded.slice(0, -1) + badChar;
+  // Flip an interior base64url character (avoiding trailing padding bits) + verify AEAD rejects tamper
+  const flipIdx = encoded.length - 6;
+  const origChar = encoded[flipIdx];
+  const badChar = origChar === "A" ? "Z" : "A";
+  const tampered = encoded.slice(0, flipIdx) + badChar + encoded.slice(flipIdx + 1);
   let tamperFailed = false;
   try {
     await mod.unlockPayloadForRecipient({
