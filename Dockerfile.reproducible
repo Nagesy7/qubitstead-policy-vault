@@ -1,0 +1,31 @@
+# Reproducible sBPF v3 build for QubitStead Policy-Vault v1.2 (Mainnet)
+# Target Mainnet Program ID: 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR
+# Target ProgramData PDA   : 6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne (Authority: none)
+# Expected ELF Size        : 54136 bytes
+# Expected ELF SHA-256     : c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_HOME=/root/.cargo \
+    RUSTUP_HOME=/root/.rustup \
+    PATH="/root/.local/share/solana/install/active_release/bin:/root/.cargo/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl bzip2 build-essential pkg-config libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Rust + Agave CLI 4.5.0 (provides cargo-build-sbf 4.5.0, platform-tools v1.57, Rust 1.95.0)
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.95.0 \
+    && sh -c "$(curl -sSfL https://release.anza.xyz/v4.5.0/install)"
+
+WORKDIR /src/program
+COPY program/Cargo.toml program/Cargo.lock ./
+COPY program/src ./src
+
+RUN mkdir -p /out \
+    && cargo-build-sbf --arch v3 --sbf-out-dir /out -- --locked \
+    && rm -f /out/*-keypair.json \
+    && sha256sum /out/qubitstead_policy_vault.so \
+    && test "$(sha256sum /out/qubitstead_policy_vault.so | awk '{print $1}')" = "c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20"
+
+CMD ["sha256sum", "/out/qubitstead_policy_vault.so"]

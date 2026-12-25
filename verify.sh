@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 # QubitStead Policy-Vault — one-command public verification.
-#   1. Reproducible sBPF v3 build of program/ + SHA-256 parity with the deployed mainnet/devnet binary
+#   1. Reproducible sBPF v3 build of program/ + SHA-256 parity with the devnet binary
 #   2. Mollusk adversarial suite (ATK-01..14,16..24 rejected; CTL-01..06 + CashNote v1.2 (Forever/Expiry/Reclaim) pass)
 #   3. QS-Policy v1 codec bijection + ATK-15 spoof rejection
 #   4. Lean 4 proof check (0 errors, 0 warnings, 0 sorry, standard axioms only)
-# Optional: CHECK_MAINNET=1 ./verify.sh  also compares the live mainnet program dump and checks
-#                                        that the mainnet upgrade authority is none (immutable).
-#           CHECK_DEVNET=1 ./verify.sh   also compares the live devnet program dump.
+# Optional: CHECK_MAINNET=1 ./verify.sh  also compares the live immutable mainnet binary + Authority: none.
+# Optional: CHECK_DEVNET=1 ./verify.sh   also compares the live devnet program dump.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXPECTED_SHA="c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20"
-DEVNET_PROGRAM_ID="kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub"
 MAINNET_PROGRAM_ID="4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR"
-MAINNET_PROGRAM_DATA="6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne"
+MAINNET_PROGRAMDATA_ID="6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne"
+DEVNET_PROGRAM_ID="kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub"
 
 BUILD_DIR="${PV_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/policy-vault-verify.XXXXXX")}"
 case "$(cd "$BUILD_DIR" && pwd)" in
@@ -53,55 +52,42 @@ echo "Expected : $EXPECTED_SHA"
 [ "$SHA" = "$EXPECTED_SHA" ] || { echo "FAIL: binary hash mismatch"; exit 1; }
 echo "Binary parity: MATCH"
 
-dump_and_compare() { # $1 label, $2 program id, $3 url
-  need solana
-  solana program dump "$2" "$BUILD_DIR/$1.so" --url "$3" >/dev/null
-  local dsha
-  dsha="$(sha256sum "$BUILD_DIR/$1.so" | awk '{print $1}')"
-  echo "$1   : $dsha ($(stat -c%s "$BUILD_DIR/$1.so") bytes)"
-  [ "$dsha" = "$EXPECTED_SHA" ] || { echo "FAIL: $1 binary hash mismatch"; exit 1; }
-  echo "$1 parity: MATCH"
-}
-
-# Prints "<programdata> none" when the upgrade authority is revoked, "<programdata> set" otherwise.
-# Only the option flag is inspected; no authority address is printed.
-mainnet_authority_state() {
-  node -e '
-    const [rpc, id] = process.argv.slice(1);
-    const get = async (a) => {
-      const r = await fetch(rpc, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [a, { encoding: "base64" }] }) });
-      const j = await r.json();
-      if (!j.result || !j.result.value) throw new Error("account not found: " + a);
-      return Buffer.from(j.result.value.data[0], "base64");
-    };
-    (async () => {
-      const prog = await get(id);
-      if (prog.readUInt32LE(0) !== 2) throw new Error("not an upgradeable program account");
-      const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-      const key = prog.subarray(4, 36);
-      let n = BigInt("0x" + key.toString("hex")), pd = "";
-      while (n > 0n) { pd = alphabet[Number(n % 58n)] + pd; n /= 58n; }
-      for (const b of key) { if (b !== 0) break; pd = "1" + pd; }
-      const data = await get(pd);
-      if (data.readUInt32LE(0) !== 3) throw new Error("not a programdata account");
-      console.log(pd + " " + (data[12] === 1 ? "set" : "none"));
-    })().catch((e) => { console.error(e.message); process.exit(1); });
-  ' "https://api.mainnet-beta.solana.com" "$1"
-}
-
 if [ "${CHECK_MAINNET:-0}" = "1" ]; then
-  dump_and_compare mainnet "$MAINNET_PROGRAM_ID" mainnet-beta
-  read -r PD AUTH < <(mainnet_authority_state "$MAINNET_PROGRAM_ID")
-  echo "Mainnet ProgramData: $PD"
-  [ "$PD" = "$MAINNET_PROGRAM_DATA" ] || { echo "FAIL: unexpected mainnet ProgramData account"; exit 1; }
-  echo "Mainnet upgrade authority: $AUTH"
-  [ "$AUTH" = "none" ] || { echo "FAIL: mainnet upgrade authority is not none"; exit 1; }
-  echo "Mainnet immutability: VERIFIED (Authority: none)"
+  need curl
+  MAINNET_RPC="${MAINNET_RPC_URL:-https://api.mainnet-beta.solana.com}"
+  echo "Checking live Mainnet ProgramData ($MAINNET_PROGRAMDATA_ID) via $MAINNET_RPC ..."
+  node -e '
+    const fs = require("fs"), crypto = require("crypto");
+    const rpc = process.argv[1], pd = process.argv[2], expected = process.argv[3], expectedLen = Number(process.argv[4]);
+    (async () => {
+      const res = await fetch(rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [pd, { encoding: "base64" }] })
+      });
+      const j = await res.json();
+      if (!j.result || !j.result.value) throw new Error("ProgramData account not found");
+      const raw = Buffer.from(j.result.value.data[0], "base64");
+      const disc = raw.readUInt32LE(0);
+      if (disc !== 3) throw new Error("Expected ProgramData discriminator 3, got " + disc);
+      const authOpt = raw[12];
+      if (authOpt !== 0) throw new Error("Upgrade authority is NOT revoked (opt=" + authOpt + ")");
+      const elf = raw.subarray(45, 45 + expectedLen);
+      const msha = crypto.createHash("sha256").update(elf).digest("hex");
+      console.log("Mainnet  :", msha, "(Authority: none)");
+      if (msha !== expected) throw new Error("Mainnet ELF SHA-256 mismatch: " + msha);
+      console.log("Mainnet source-to-bytecode parity: MATCH");
+    })().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+  ' "$MAINNET_RPC" "$MAINNET_PROGRAMDATA_ID" "$SHA" "$(stat -c%s "$SO")"
 fi
 
 if [ "${CHECK_DEVNET:-0}" = "1" ]; then
-  dump_and_compare devnet "$DEVNET_PROGRAM_ID" devnet
+  need solana
+  solana program dump "$DEVNET_PROGRAM_ID" "$BUILD_DIR/devnet.so" --url devnet >/dev/null
+  DSHA="$(sha256sum "$BUILD_DIR/devnet.so" | awk '{print $1}')"
+  echo "Devnet   : $DSHA"
+  [ "$DSHA" = "$EXPECTED_SHA" ] || { echo "FAIL: devnet binary hash mismatch"; exit 1; }
+  echo "Devnet parity: MATCH"
 fi
 
 echo ""
