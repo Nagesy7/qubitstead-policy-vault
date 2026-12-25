@@ -1,0 +1,14 @@
+# Reproducible sBPF v3 build for QubitStead Policy-Vault v2.2
+# Expected ELF SHA-256: 3e0a27692ac31a8dd612e364d0051d1154c5f75a4149ca8a93297f9835bbd5bf
+FROM ubuntu:24.04
+ARG AGAVE_VERSION=4.4.1
+ARG RUST_VERSION=1.100.1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates build-essential pkg-config libssl-dev bzip2 && rm -rf /var/lib/apt/lists/*
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain ${RUST_VERSION}
+ENV PATH="/root/.cargo/bin:/root/.local/share/solana/install/active_release/bin:${PATH}"
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/v${AGAVE_VERSION}/install)"
+WORKDIR /src
+COPY program/ ./program/
+RUN cargo-build-sbf --manifest-path /src/program/Cargo.toml --sbf-out-dir /out --arch v3 -- --locked
+RUN sha256sum /out/qubitstead_policy_vault_v22.so > /out/SHA256SUMS.txt && cat /out/SHA256SUMS.txt
