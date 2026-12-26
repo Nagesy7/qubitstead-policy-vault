@@ -107,6 +107,9 @@ export async function verifyDeployManifest(manifest, opts = {}) {
   if (opts.expectProgram && manifest.programId !== opts.expectProgram) {
     return { ok: false, error: `programId mismatch (${manifest.programId} !== ${opts.expectProgram})` };
   }
+  if (opts.expectCluster && manifest.cluster !== opts.expectCluster) {
+    return { ok: false, error: `cluster mismatch (${manifest.cluster} !== ${opts.expectCluster})` };
+  }
   if (opts.maxElfBytes && manifest.elfBytes > opts.maxElfBytes) {
     return { ok: false, error: `ELF exceeds CI budget (${manifest.elfBytes} > ${opts.maxElfBytes})` };
   }
@@ -157,7 +160,7 @@ async function selfTest(elfPath) {
     publicKeyHex: pkHex,
   });
 
-  const r1 = await verifyDeployManifest(signed, { pin, elfPath, expectProgram: "HqtpsuE5y5VudyHSP7m2qCcLBv5bs4xDZ3Eagn3CG1GP", maxElfBytes: 80_000 });
+  const r1 = await verifyDeployManifest(signed, { pin, elfPath, expectProgram: "HqtpsuE5y5VudyHSP7m2qCcLBv5bs4xDZ3Eagn3CG1GP", expectCluster: "devnet", maxElfBytes: 80_000 });
   if (!r1.ok) throw new Error("valid manifest rejected: " + r1.error);
   const r2 = await verifyDeployManifest({ ...signed, elfSha256: "f".repeat(64) }, { pin });
   if (r2.ok) throw new Error("tampered sha accepted");
@@ -167,9 +170,11 @@ async function selfTest(elfPath) {
   if (r4.ok) throw new Error("ELF budget overflow accepted");
   const r5 = await verifyDeployManifest(signed, { pin: "0".repeat(64) });
   if (r5.ok) throw new Error("wrong pin accepted");
+  const r6 = await verifyDeployManifest(signed, { pin, expectCluster: "mainnet-beta" });
+  if (r6.ok) throw new Error("devnet manifest accepted for mainnet-beta");
 
   if (tmpElf) fs.unlinkSync(tmpElf);
-  console.log(JSON.stringify({ ok: true, feature: "#5 PQ-Signed Contract Deployments", tests: "5/5 PASS", elfBytes: signed.elfBytes, elfSha256: signed.elfSha256, publicKeySha256: pin }));
+  console.log(JSON.stringify({ ok: true, feature: "#5 PQ-Signed Contract Deployments", tests: "6/6 PASS", elfBytes: signed.elfBytes, elfSha256: signed.elfSha256, publicKeySha256: pin }));
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -189,7 +194,7 @@ if (isMain) {
       publicKeyHex: fs.readFileSync(get("--public-key"), "utf8").trim(),
     });
     const json = JSON.stringify(signed, null, 2);
-    if (get("--out")) fs.writeFileSync(get("--out"), json);
+    if (get("--out")) fs.writeFileSync(get("--out"), json, { flag: "wx" });
     else console.log(json);
   } else if (get("--verify")) {
     const m = JSON.parse(fs.readFileSync(get("--verify"), "utf8"));
@@ -197,6 +202,7 @@ if (isMain) {
       pin: get("--pin"),
       elfPath: get("--elf"),
       expectProgram: get("--expect-program"),
+      expectCluster: get("--expect-cluster"),
       maxElfBytes: get("--max-elf") ? Number(get("--max-elf")) : 0,
     });
     console.log(JSON.stringify(res, null, 2));

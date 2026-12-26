@@ -199,7 +199,7 @@ if (isMain) {
     const falcon = await loadFalcon();
     const kp = falcon.keygen(crypto.randomBytes(48));
     const out = { algorithm: "Falcon-512", publicKeyHex: u82hex(kp.publicKey), publicKeySha256: sha256hex(kp.publicKey), secretKeyHex: u82hex(kp.secretKey) };
-    if (get("--out")) fs.writeFileSync(get("--out"), JSON.stringify(out, null, 2), { mode: 0o600 });
+    if (get("--out")) fs.writeFileSync(get("--out"), JSON.stringify(out, null, 2), { mode: 0o600, flag: "wx" });
     else console.log(JSON.stringify(out, null, 2));
   } else if (get("--sign")) {
     const env = JSON.parse(fs.readFileSync(get("--sign"), "utf8"));
@@ -207,7 +207,7 @@ if (isMain) {
     const pkHex = fs.readFileSync(get("--public-key"), "utf8").trim();
     const signed = await signAgentMessage(env, skHex, pkHex);
     const json = JSON.stringify(signed, null, 2);
-    if (get("--out")) fs.writeFileSync(get("--out"), json);
+    if (get("--out")) fs.writeFileSync(get("--out"), json, { flag: "wx" });
     else console.log(json);
   } else if (get("--verify")) {
     const signed = JSON.parse(fs.readFileSync(get("--verify"), "utf8"));
