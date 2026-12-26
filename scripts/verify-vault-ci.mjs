@@ -13,6 +13,7 @@ const address = getArg('--address') || args.find((a) => !a.startsWith('-')) || '
 const rpcUrl = getArg('--rpc', process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com');
 const minGrade = (getArg('--min-grade', 'B') || 'B').toUpperCase();
 const verifyVault = args.includes('--verify-vault');
+const emitCbom = args.includes('--cbom');
 
 if (!address || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
   console.error('Usage: node verify-vault-ci.mjs --address <SOLANA_PUBKEY> [--verify-vault] [--min-grade A+|A|B] [--rpc <URL>]');
@@ -76,7 +77,30 @@ const report = {
   pass: ok,
 };
 
-console.log(JSON.stringify(report, null, 2));
+
+if (emitCbom) {
+  const isPqImmutable = immutable && (address === 'FWxiARsAuRCEwjbBGvY6LCfAkmNxX86FCdW6NS5ke8zc' || address === '4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR');
+  const cbom = {
+    bomFormat: 'CycloneDX',
+    specVersion: '1.6',
+    version: 1,
+    metadata: {
+      timestamp: new Date().toISOString(),
+      tools: { components: [{ type: 'application', name: 'qubitstead-cbom-scanner', version: '1.0.0' }] },
+      component: { type: 'application', name: `solana-account:${address}`, properties: [{ name: 'qubitstead:grade', value: grade }, { name: 'solana:immutable', value: String(immutable) }] },
+    },
+    components: isPqImmutable ? [
+      { type: 'cryptographic-asset', name: 'FN-DSA-512 (Falcon-512)', cryptoProperties: { assetType: 'algorithm', algorithmProperties: { primitive: 'signature', classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 } } },
+      { type: 'cryptographic-asset', name: 'XMSS-64 / WOTS+ (SHA-256)', cryptoProperties: { assetType: 'algorithm', algorithmProperties: { primitive: 'signature', classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 } } },
+    ] : [
+      { type: 'cryptographic-asset', name: 'Ed25519', cryptoProperties: { assetType: 'algorithm', algorithmProperties: { primitive: 'signature', classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 } } },
+    ],
+  };
+  console.log(JSON.stringify(cbom, null, 2));
+} else {
+  console.log(JSON.stringify(report, null, 2));
+}
+
 
 if (process.env.GITHUB_OUTPUT) {
   const fs = await import('node:fs');
