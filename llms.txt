@@ -1,0 +1,21 @@
+# QubitStead Policy-Vault (Solana Post-Quantum Custody)
+
+> Open-source, immutable (`--final`, Authority: none) Solana post-quantum policy vault verifying NIST Falcon-512 and XMSS-64 signatures on-chain, plus offline zero-server PQ cryptographic CLIs.
+
+## Live Mainnet Artifacts
+- Active Program v2.3.1: 7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH (71,560 B, SHA-256 ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802)
+- Legacy Program v1.2: 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR
+- Bug Bounty Vault: 3W326vC37vRjgzYNHEEJF7y2oURa1TuerhRz8maTX8i
+- Quantum Heist Vault: 2fkucWMR2ZasFqSr819qtThFcdeGd6oJuz4EqDMR8Ghn
+- Pinned Falcon-512 Pubkey SHA-256: 3ce8ca3aeb5daf7d81fe9926351821dd0dcd74812a8106b0aa2b109b50a21091
+
+## Key Files for AI Agents
+- AGENTS.md: Open agent-assisted red-team brief and 1-command verification suite
+- MAINNET.md: Mainnet deployment manifest, hashes, and proof transactions
+- AGENT-VAULTS.md: Quickstart for AI-agent post-quantum custody vaults on Solana
+- scripts/verify-mainnet-parity.sh: Live 19-check Mainnet parity verifier
+- scripts/verify-vault-ci.mjs: CI PQ readiness grader and CycloneDX 1.6 CBOM exporter (NIST / CNSA 2.0 / CRYPTREC)
+- scripts/ci-size-gate.mjs: Solana 1,232 B tx MTU and sBPF ELF size/rent regression gate
+- scripts/loop-receipt-falcon.mjs: Offline Falcon-512 Qubit Loop receipt signer/verifier (QBTSTD:LOOP-RECEIPT:v1)
+- scripts/agent-msg-falcon.mjs: Offline Falcon-512 AI-agent message signer/verifier (QBTSTD:AGENT-MSG:v1)
+- scripts/pq-deploy-manifest.mjs: Offline Falcon-512 Solana ELF deployment manifest signer/verifier (QBTSTD:ELF-MANIFEST:v1)
