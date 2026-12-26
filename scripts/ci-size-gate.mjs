@@ -4,7 +4,9 @@
  * Flags Solana wire transaction MTU overflows (>1,232 B) and sBPF ELF size/rent increases in CI.
  */
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 const SOLANA_TX_MTU = 1232;
 const LAMPORTS_PER_BYTE = 2575n;
@@ -42,6 +44,8 @@ export function checkTxBytes(rawBytes, maxTx = SOLANA_TX_MTU) {
   return { kind: 'tx', bytes, limit, mtu: SOLANA_TX_MTU, delta, headroom: SOLANA_TX_MTU - bytes, pass };
 }
 
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
 const args = parseArgs(process.argv.slice(2));
 if (args['self-test']) {
   const t1 = checkTxBytes(Buffer.alloc(1165), 1232);
@@ -67,3 +71,4 @@ if (process.env.GITHUB_OUTPUT) {
   fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
 }
 process.exit(allPass ? 0 : 1);
+}
