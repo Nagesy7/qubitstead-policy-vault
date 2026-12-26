@@ -5,7 +5,7 @@
    Usage:
      node scripts/agent-msg-falcon.mjs --self-test
      node scripts/agent-msg-falcon.mjs --keygen [--out keypair.json]
-     node scripts/agent-msg-falcon.mjs --sign <msg.json> --secret-key <sk.hex> [--out signed.json]
+     node scripts/agent-msg-falcon.mjs --sign <msg.json> --secret-key <sk.hex> --public-key <pk.hex> [--out signed.json]
      node scripts/agent-msg-falcon.mjs --verify <signed.json> --pin <pk-sha256> [--expect-target <agent>] [--expect-session <sid>] [--now <unix-sec>]
 */
 import fs from "node:fs";
@@ -199,6 +199,7 @@ if (isMain) {
     const falcon = await loadFalcon();
     const kp = falcon.keygen(crypto.randomBytes(48));
     const out = { algorithm: "Falcon-512", publicKeyHex: u82hex(kp.publicKey), publicKeySha256: sha256hex(kp.publicKey), secretKeyHex: u82hex(kp.secretKey) };
+    kp.secretKey.fill(0);
     if (get("--out")) fs.writeFileSync(get("--out"), JSON.stringify(out, null, 2), { mode: 0o600, flag: "wx" });
     else console.log(JSON.stringify(out, null, 2));
   } else if (get("--sign")) {
@@ -215,7 +216,7 @@ if (isMain) {
       pin: get("--pin"),
       expectTarget: get("--expect-target"),
       expectSession: get("--expect-session"),
-      nowSec: get("--now") ? Number(get("--now")) : undefined,
+      nowSec: get("--now") !== undefined ? (() => { const n = Number(get("--now")); if (!Number.isInteger(n) || n <= 0) { console.error("invalid --now"); process.exit(2); } return n; })() : undefined,
     });
     console.log(JSON.stringify(res, null, 2));
     process.exit(res.ok ? 0 : 1);

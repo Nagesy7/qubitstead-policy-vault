@@ -79,7 +79,6 @@ export async function signDeployManifest({ elfPath, programId, cluster, maxElfBy
     elfSha256: elf.sha256,
     elfBytes: elf.bytes,
     rentLamports: elf.rentLamports,
-    rentSol: elf.rentSol,
     maxElfBytes: maxElfBytes || null,
     gitCommit,
     issuedAtSec: Number.isInteger(issuedAtSec) ? issuedAtSec : Math.floor(Date.now() / 1000),
@@ -99,8 +98,13 @@ export async function signDeployManifest({ elfPath, programId, cluster, maxElfBy
 }
 
 export async function verifyDeployManifest(manifest, opts = {}) {
-  if (!manifest || manifest.schema !== SCHEMA) return { ok: false, error: `schema must be ${SCHEMA}` };
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || manifest.schema !== SCHEMA) return { ok: false, error: `schema must be ${SCHEMA}` };
   if (!VALID_CLUSTERS.has(manifest.cluster)) return { ok: false, error: "invalid cluster" };
+  if (typeof manifest.programId !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(manifest.programId)) return { ok: false, error: "invalid programId" };
+  if (typeof manifest.elfSha256 !== "string" || !/^[0-9a-f]{64}$/i.test(manifest.elfSha256)) return { ok: false, error: "invalid elfSha256" };
+  if (!Number.isInteger(manifest.elfBytes) || manifest.elfBytes <= 0) return { ok: false, error: "invalid elfBytes" };
+  if (!Number.isInteger(manifest.rentLamports) || manifest.rentLamports < 0) return { ok: false, error: "invalid rentLamports" };
+  if (!Number.isInteger(manifest.issuedAtSec) || manifest.issuedAtSec <= 0) return { ok: false, error: "invalid issuedAtSec" };
   if (typeof opts.pin !== "string" || !/^[0-9a-f]{64}$/i.test(opts.pin.trim())) {
     return { ok: false, error: "strict 64-hex --pin (publicKeySha256) is required" };
   }
@@ -188,7 +192,7 @@ if (isMain) {
       elfPath: get("--elf"),
       programId: get("--program-id"),
       cluster: get("--cluster") || "mainnet-beta",
-      maxElfBytes: get("--max-elf") ? Number(get("--max-elf")) : 0,
+      maxElfBytes: get("--max-elf") !== undefined ? (() => { const n = Number(get("--max-elf")); if (!Number.isInteger(n) || n <= 0) { console.error("invalid --max-elf"); process.exit(2); } return n; })() : 0,
       gitCommit: get("--git-commit") || "",
       secretKeyHex: fs.readFileSync(get("--secret-key"), "utf8").trim(),
       publicKeyHex: fs.readFileSync(get("--public-key"), "utf8").trim(),
@@ -203,7 +207,7 @@ if (isMain) {
       elfPath: get("--elf"),
       expectProgram: get("--expect-program"),
       expectCluster: get("--expect-cluster"),
-      maxElfBytes: get("--max-elf") ? Number(get("--max-elf")) : 0,
+      maxElfBytes: get("--max-elf") !== undefined ? (() => { const n = Number(get("--max-elf")); if (!Number.isInteger(n) || n <= 0) { console.error("invalid --max-elf"); process.exit(2); } return n; })() : 0,
     });
     console.log(JSON.stringify(res, null, 2));
     process.exit(res.ok ? 0 : 1);

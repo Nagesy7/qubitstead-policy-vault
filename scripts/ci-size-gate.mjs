@@ -56,9 +56,21 @@ if (args['self-test']) {
   process.exit(0);
 }
 const results = [];
-if (args.elf) results.push(checkElf(args.elf, args['max-elf'] ? Number(args['max-elf']) : 0));
-if (args['tx-base64']) results.push(checkTxBytes(Buffer.from(args['tx-base64'], 'base64'), args['max-tx'] ? Number(args['max-tx']) : SOLANA_TX_MTU));
-if (args['tx-file']) results.push(checkTxBytes(Buffer.from(fs.readFileSync(args['tx-file'], 'utf8').trim(), 'base64'), args['max-tx'] ? Number(args['max-tx']) : SOLANA_TX_MTU));
+if (args.elf) {
+  let maxElf = 0;
+  if (args['max-elf'] !== undefined) {
+    maxElf = Number(args['max-elf']);
+    if (!Number.isInteger(maxElf) || maxElf <= 0) { console.error('invalid --max-elf'); process.exit(2); }
+  }
+  results.push(checkElf(args.elf, maxElf));
+}
+let maxTx = SOLANA_TX_MTU;
+if (args['max-tx'] !== undefined) {
+  maxTx = Number(args['max-tx']);
+  if (!Number.isInteger(maxTx) || maxTx <= 0) { console.error('invalid --max-tx'); process.exit(2); }
+}
+if (args['tx-base64']) results.push(checkTxBytes(Buffer.from(args['tx-base64'], 'base64'), maxTx));
+if (args['tx-file']) results.push(checkTxBytes(Buffer.from(fs.readFileSync(args['tx-file'], 'utf8').trim(), 'base64'), maxTx));
 if (results.length === 0) { console.error('Usage: ci-size-gate.mjs --elf <so> [--max-elf N] | --tx-base64 <b64> [--max-tx N] | --self-test'); process.exit(2); }
 const allPass = results.every((r) => r.pass);
 console.log(JSON.stringify({ ok: allPass, results }, null, 2));
