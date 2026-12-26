@@ -3,6 +3,7 @@
 // Checks live Mainnet RPC: (1) on-curve vs off-curve PDA/program, (2) BPF Upgradeable Loader upgradeAuthority === null,
 // (3) optional expected ProgramData ELF SHA-256 match, and emits a Markdown summary + /api/scan-badge SVG snippet.
 import crypto from 'node:crypto';
+import { isOnEd25519Curve } from './ed25519-curve.mjs';
 
 const args = process.argv.slice(2);
 const getArg = (flag, def = '') => {
@@ -52,12 +53,14 @@ if (executable && info?.data?.parsed?.type === 'program') {
   }
 }
 
+const onEd25519Curve = isOnEd25519Curve(address);
 const isSystemWallet = owner === '11111111111111111111111111111111';
-const offCurveOrProgram = !isSystemWallet && exists;
-const grade = immutable ? 'A+' : offCurveOrProgram ? 'A' : exists ? 'C' : 'N/A';
+const offCurveOrProgram = executable || !onEd25519Curve || (!isSystemWallet && exists);
+const dayOneExposed = onEd25519Curve && (!exists || isSystemWallet);
+const grade = immutable ? 'A+' : (exists && offCurveOrProgram) ? 'A' : (!exists && !onEd25519Curve) ? 'B' : 'C';
 const rank = { 'A+': 4, 'A': 3, 'B': 2, 'C': 1, 'N/A': 0 };
 const passGrade = (rank[grade] ?? 0) >= (rank[minGrade] ?? 0);
-const passVault = !verifyVault || (exists && (immutable || !isSystemWallet));
+const passVault = !verifyVault || (exists && (immutable || !onEd25519Curve || !isSystemWallet));
 const ok = passGrade && passVault;
 
 const badgeUrl = `https://qubitstead.com/api/scan-badge?address=${address}`;
@@ -71,6 +74,8 @@ const report = {
   programData,
   upgradeAuthority,
   immutable,
+  onEd25519Curve,
+  dayOneExposed,
   elfBytes,
   grade,
   badgeUrl,
