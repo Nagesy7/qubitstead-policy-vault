@@ -79,7 +79,7 @@ const report = {
 
 
 if (emitCbom) {
-  const PQ_PROGS = new Set(['FWxiARsAuRCEwjbBGvY6LCfAkmNxX86FCdW6NS5ke8zc', '4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR']);
+  const PQ_PROGS = new Set(['7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH', 'FWxiARsAuRCEwjbBGvY6LCfAkmNxX86FCdW6NS5ke8zc', '4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR']);
   const isPqImmutable = (immutable && PQ_PROGS.has(address)) || PQ_PROGS.has(owner);
   const cbom = {
     bomFormat: 'CycloneDX',
