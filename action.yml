@@ -1,0 +1,45 @@
+name: "QubitStead Solana PQ Readiness & Vault Verifier"
+description: "Verify live Solana Mainnet post-quantum readiness, immutable --final program state, and emit a live QubitStead scan badge in CI."
+inputs:
+  address:
+    description: "Solana wallet, PDA vault, or program pubkey to scan on live Mainnet."
+    required: true
+  min-grade:
+    description: "Minimum passing readiness grade (A+, A, B, C)."
+    required: false
+    default: "B"
+  verify-vault:
+    description: "Require off-curve / non-EOA vault or immutable --final program state."
+    required: false
+    default: "false"
+  rpc-url:
+    description: "Solana Mainnet RPC URL."
+    required: false
+    default: "https://api.mainnet-beta.solana.com"
+outputs:
+  grade:
+    description: "Live QubitStead PQ readiness grade."
+    value: ${{ steps.scan.outputs.grade }}
+  immutable:
+    description: "True if the target program has upgradeAuthority === null (--final)."
+    value: ${{ steps.scan.outputs.immutable }}
+  off-curve:
+    description: "True if the target is a program or off-curve PDA rather than an EOA."
+    value: ${{ steps.scan.outputs.off-curve }}
+  badge-url:
+    description: "Embeddable live SVG badge URL."
+    value: ${{ steps.scan.outputs.badge-url }}
+runs:
+  using: "composite"
+  steps:
+    - name: Run QubitStead Mainnet PQ Scan
+      id: scan
+      shell: bash
+      run: |
+        EXTRA=""
+        if [ "${{ inputs.verify-vault }}" = "true" ]; then EXTRA="--verify-vault"; fi
+        node "${{ github.action_path }}/scripts/verify-vault-ci.mjs" \
+          --address "${{ inputs.address }}" \
+          --min-grade "${{ inputs.min-grade }}" \
+          --rpc "${{ inputs.rpc-url }}" \
+          $EXTRA
