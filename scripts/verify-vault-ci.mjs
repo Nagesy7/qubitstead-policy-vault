@@ -93,7 +93,16 @@ if (emitCbom) {
     metadata: {
       timestamp: new Date().toISOString(),
       tools: { components: [{ type: 'application', name: 'qubitstead-cbom-scanner', version: '1.0.0' }] },
-      component: { type: 'application', name: `solana-account:${address}`, properties: [{ name: 'qubitstead:grade', value: grade }, { name: 'solana:immutable', value: String(immutable) }] },
+      component: {
+        type: 'application',
+        name: `solana-account:${address}`,
+        properties: [
+          { name: 'qubitstead:grade', value: grade },
+          { name: 'solana:immutable', value: String(immutable) },
+          { name: 'solana:on-ed25519-curve', value: String(onEd25519Curve) },
+          { name: 'qubitstead:pqc-frameworks', value: isPqImmutable ? 'NIST-FIPS-205/206-aligned,CNSA-2.0-aligned,CRYPTREC-2026-Table2-aligned' : 'NON-COMPLIANT(Ed25519):NIST-PQC,CNSA-2.0,CRYPTREC-2026-Table2' },
+        ],
+      },
     },
     components: isPqImmutable ? [
       { type: 'cryptographic-asset', name: 'FN-DSA-512 (Falcon-512)', cryptoProperties: { assetType: 'algorithm', algorithmProperties: { primitive: 'signature', classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 } } },
