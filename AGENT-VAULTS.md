@@ -30,7 +30,7 @@ node scripts/verify-vault-ci.mjs \
   --address 7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH \
   --verify-vault --min-grade A+
 
-# 2. Verify live v2.3.1 proof vault PDA (off-curve, Grade A + CycloneDX 1.6 CBOM)
+# 2. Verify live v2.3.1 program-owned proof vault (Vault Auth PDA off-curve, Grade A + CycloneDX 1.6 CBOM)
 node scripts/verify-vault-ci.mjs \
   --address 7JBsshPwJR3nV5jqFhqHCvJGac9pX7W1uxetVoMEAmPV \
   --cbom
@@ -42,7 +42,7 @@ node scripts/verify-vault-ci.mjs --address <ANY_SOLANA_ADDRESS>
 ## Live Mainnet References (`v2.3.1`)
 
 - **Immutable Program ID:** `7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH` (`Authority: none`, `71,560` B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`)
-- **Live Proof Vault PDA:** `7JBsshPwJR3nV5jqFhqHCvJGac9pX7W1uxetVoMEAmPV`
+- **Live Program-Owned Proof Vault:** `7JBsshPwJR3nV5jqFhqHCvJGac9pX7W1uxetVoMEAmPV`
 - **Live `0x1d` Jupiter v6 Swap Proof:** `fdAn1rr3QMW3EjdJStheYMzsjMRSgfVCz4Mj2RKdMCkZ3DNcmz3JSBuGNaRmQfsAaa8RngWqT8i8XWCG4pJfsBc`
 - **Live Plaintext-Key Honeypot (Try to Rob It):** `33B1JN9nmzzXMDfCKhtzobt36DHAK9U79w8nuuuNtM9n` (`v1.2`, immutable)
 - **Web Scanner & Badge API:** `https://qubitstead.com/scan` · `https://qubitstead.com/api/scan-badge?address=<PUBKEY>`

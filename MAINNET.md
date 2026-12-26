@@ -18,7 +18,7 @@ All deployed Mainnet programs below are **permanently immutable (`--final`, Upgr
 | **On-Chain ELF Size** | `71,560` bytes (sBPF v3, `opt-level = "s"`) |
 | **ELF SHA-256** | `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802` |
 | **Live `0x1d` Qubit Loop Proof Tx** | `fdAn1rr3QMW3EjdJStheYMzsjMRSgfVCz4Mj2RKdMCkZ3DNcmz3JSBuGNaRmQfsAaa8RngWqT8i8XWCG4pJfsBc` (slot `486123552`, `143,226` CU, `1,165` B, `15` bps fee routed on-chain) |
-| **Live Proof Vault PDA** | `7JBsshPwJR3nV5jqFhqHCvJGac9pX7W1uxetVoMEAmPV` (init `59PjEjMAhgA9VtTWrJLZC718mgv5ngj61ESFQxZCqDauLVo2aTqVGaXLGLQ92D9RmuUo1NP3F1Mj3MWsMhJVLzRv`) |
+| **Live Program-Owned Proof Vault** | `7JBsshPwJR3nV5jqFhqHCvJGac9pX7W1uxetVoMEAmPV` (init `59PjEjMAhgA9VtTWrJLZC718mgv5ngj61ESFQxZCqDauLVo2aTqVGaXLGLQ92D9RmuUo1NP3F1Mj3MWsMhJVLzRv`) |
 | **Live Readiness Badge** | [![QubitStead Scan](https://qubitstead.com/api/scan-badge?address=7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH)](https://qubitstead.com/scan?address=7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) |
 
 ### Core Custody Invariants (v2.3.1)
