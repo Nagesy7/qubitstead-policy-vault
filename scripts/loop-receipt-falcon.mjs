@@ -22,7 +22,6 @@ async function loadFalcon() {
     process.env.QS_NOBLE_PQ,
     path.join(HERE, "..", "node_modules/@noble/post-quantum/falcon.js"),
     path.join(HERE, "vendor/@noble/post-quantum/falcon.js"),
-    "/workspace/qubitstead-wallet-vault/node_modules/@noble/post-quantum/falcon.js",
   ].filter(Boolean);
   for (const c of cands) {
     if (fs.existsSync(c)) return (await import(pathToFileURL(c).href)).falcon512;
@@ -34,7 +33,7 @@ export const canonicalJson = (v) =>
   Array.isArray(v)
     ? "[" + v.map(canonicalJson).join(",") + "]"
     : v && typeof v === "object"
-      ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canonicalJson(v[k])).join(",") + "}"
+      ? "{" + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + canonicalJson(v[k])).join(",") + "}"
       : JSON.stringify(v);
 
 export const receiptPayloadBytes = (r) =>
@@ -96,6 +95,9 @@ export async function verifyLoopReceipt(receipt, { pin = PINNED_PUBKEY_SHA256 } 
   }
   if (pk.length !== PK_LEN) return { ok: false, reason: `public key must be ${PK_LEN} bytes` };
   const fp = sha256hex(pk);
+  if (sig.publicKeySha256 !== undefined && String(sig.publicKeySha256).toLowerCase() !== fp) {
+    return { ok: false, reason: `declared publicKeySha256 ${sig.publicKeySha256} does not match pubkey ${fp}` };
+  }
   if (pin && fp !== pin.toLowerCase()) {
     return { ok: false, reason: `pubkey fingerprint ${fp} does not match pinned ${pin}` };
   }
@@ -151,7 +153,13 @@ async function selfTest() {
   const v4 = await verifyLoopReceipt(signed, { pin: PINNED_PUBKEY_SHA256 });
   if (v4.ok) throw new Error("wrong pin accepted!");
 
-  console.log("LOOP_RECEIPT_FALCON_SELF_TEST_PASS (4/4: valid+pin, tamper-amount-rejected, tamper-tx-rejected, wrong-pin-rejected)");
+  // Tamper test 4: spoofed signature.publicKeySha256 metadata rejected
+  const tamperedFp = structuredClone(signed);
+  tamperedFp.signature.publicKeySha256 = "0".repeat(64);
+  const v5 = await verifyLoopReceipt(tamperedFp, { pin: fp });
+  if (v5.ok) throw new Error("spoofed publicKeySha256 accepted!");
+
+  console.log("LOOP_RECEIPT_FALCON_SELF_TEST_PASS (5/5: valid+pin, tamper-amount-rejected, tamper-tx-rejected, wrong-pin-rejected, spoofed-fp-rejected)");
   console.log("Pinned QubitStead pubkey SHA-256:", PINNED_PUBKEY_SHA256);
 }
 
@@ -164,14 +172,17 @@ if (isMain) {
   } else if (args.includes("--sign")) {
     const inFile = get("--sign");
     const skFile = get("--secret-key");
-    const outFile = get("--out") || inFile;
-    if (!inFile || !skFile) throw new Error("Usage: --sign <receipt.json> --secret-key <falcon512.sec.hex> [--out <file>]");
+    const force = args.includes("--force");
+    const outFile = get("--out") || (inFile ? inFile.replace(/\.json$/i, "") + ".signed.json" : undefined);
+    if (!inFile || !skFile) throw new Error("Usage: --sign <receipt.json> --secret-key <falcon512.sec.hex> [--out <file>] [--force]");
     const signed = await signLoopReceipt(JSON.parse(fs.readFileSync(inFile, "utf8")), fs.readFileSync(skFile, "utf8"));
-    fs.writeFileSync(outFile, JSON.stringify(signed, null, 2) + "\n");
+    fs.writeFileSync(outFile, JSON.stringify(signed, null, 2) + "\n", { flag: force ? "w" : "wx" });
     console.log("SIGNED", outFile, "pubkeySha256=" + signed.signature.publicKeySha256);
   } else if (args.includes("--verify")) {
     const inFile = get("--verify");
-    const pin = get("--pin") ?? PINNED_PUBKEY_SHA256;
+    const rawPin = args.includes("--pin") ? get("--pin") : PINNED_PUBKEY_SHA256;
+  if (!rawPin || !/^[0-9a-f]{64}$/i.test(rawPin)) { console.error("ERROR: --pin must be a 64-hex SHA-256 fingerprint"); process.exit(2); }
+  const pin = rawPin;
     const res = await verifyLoopReceipt(JSON.parse(fs.readFileSync(inFile, "utf8")), { pin });
     console.log(JSON.stringify(res, null, 2));
     process.exit(res.ok ? 0 : 1);

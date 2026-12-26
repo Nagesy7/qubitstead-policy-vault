@@ -672,6 +672,21 @@ fi
 echo
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Check 4b — Active Policy-Vault v2.3.1 (--final immutable) Mainnet parity
+# ---------------------------------------------------------------------------
+echo "Check 4b — Active Policy-Vault v2.3.1 (7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH)"
+V231_PROG="7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH"
+V231_PD="3RTGssHHFDsV5Bd2vP6A7BnRjdf5cEmpy14d85q6Stah"
+V231_SHA="ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802"
+V231_LEN=71560
+if node "$ROOT/verify-vault-ci.mjs" --address "$V231_PROG" --rpc "$RPC_URL" --verify-vault --min-grade A+ > "$WORKDIR/v231_ci.json" 2>/dev/null; then
+  pass "v2.3.1 ($V231_PROG) is Grade A+ permanently immutable (--final, Authority: none, $V231_LEN B, ProgramData $V231_PD)"
+else
+  fail "v2.3.1 ($V231_PROG) failed immutable A+ check"
+fi
+echo
+
 # Check 5 (optional Lean)
 # ---------------------------------------------------------------------------
 echo "Check 5 — Optional local Lean 4 proof check"
