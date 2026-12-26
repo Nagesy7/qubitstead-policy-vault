@@ -123,9 +123,7 @@ export async function verifyAgentMessage(signed, opts = {}) {
   if (opts.expectSession && signed.sessionId !== opts.expectSession) {
     return { ok: false, error: `sessionId mismatch (${signed.sessionId} !== ${opts.expectSession})` };
   }
-  if (opts.seenNonces instanceof Set && opts.seenNonces.has(signed.nonce.toLowerCase())) {
-    return { ok: false, error: "replay detected: nonce already seen" };
-  }
+
 
   let pk, sig;
   try {
@@ -138,6 +136,10 @@ export async function verifyAgentMessage(signed, opts = {}) {
   const pkSha = sha256hex(pk);
   if (s.publicKeySha256?.toLowerCase() !== pkSha) return { ok: false, error: "declared publicKeySha256 does not match publicKeyHex" };
   if (pkSha !== opts.pin.trim().toLowerCase()) return { ok: false, error: `pubkey pin mismatch (${pkSha} !== ${opts.pin})` };
+  const replayKey = `${pkSha}:${signed.nonce.toLowerCase()}`;
+  if (opts.seenNonces instanceof Set && opts.seenNonces.has(replayKey)) {
+    return { ok: false, error: "replay detected: (sender_pk_hash, nonce) already seen" };
+  }
 
   const { bytes, payloadSha256 } = signingBytes(signed, pkSha);
   if (signed.payloadSha256 && signed.payloadSha256 !== payloadSha256) return { ok: false, error: "payloadSha256 mismatch" };
@@ -145,7 +147,7 @@ export async function verifyAgentMessage(signed, opts = {}) {
   const falcon = await loadFalcon();
   const valid = falcon.verify(sig, bytes, pk);
   if (!valid) return { ok: false, error: "Falcon-512 signature verification FAILED" };
-  if (opts.seenNonces instanceof Set) opts.seenNonces.add(signed.nonce.toLowerCase());
+  if (opts.seenNonces instanceof Set) opts.seenNonces.add(replayKey);
   return { ok: true, senderId: signed.senderId, targetAgent: signed.targetAgent, sessionId: signed.sessionId, publicKeySha256: pkSha, payloadSha256 };
 }
 
