@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QubitStead Policy-Vault v1.2 — Mainnet self-verifier (read-only).
+# QubitStead Policy-Vault v2.3.1 + v1.2 — Mainnet self-verifier (read-only).
 # One command, zero package dependencies: bash + curl + sha256sum|shasum + python3|node.
 # Uses the Solana CLI only as an optional cross-check when it is installed.
 #
@@ -680,10 +680,21 @@ V231_PROG="7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH"
 V231_PD="3RTGssHHFDsV5Bd2vP6A7BnRjdf5cEmpy14d85q6Stah"
 V231_SHA="ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802"
 V231_LEN=71560
-if node "$ROOT/verify-vault-ci.mjs" --address "$V231_PROG" --rpc "$RPC_URL" --verify-vault --min-grade A+ > "$WORKDIR/v231_ci.json" 2>/dev/null; then
-  pass "v2.3.1 ($V231_PROG) is Grade A+ permanently immutable (--final, Authority: none, $V231_LEN B, ProgramData $V231_PD)"
+
+V231_PD_JSON="$WORKDIR/v231_pd.json"
+V231_PD_BIN="$WORKDIR/v231_pd.bin"
+if get_account "$V231_PD" "$V231_PD_JSON" && V231_PD_META="$(decode_account "$V231_PD_JSON" "$V231_PD_BIN")"; then
+  V231_AUTH_TAG="$(byte_at "$V231_PD_BIN" 12)"
+  V231_ELF="$WORKDIR/v231_onchain.so"
+  slice_file "$V231_PD_BIN" "$PROGRAMDATA_HEADER" "$V231_LEN" "$V231_ELF"
+  V231_ACTUAL_SHA="$(sha256_file "$V231_ELF")"
+  if [ "$V231_AUTH_TAG" = "0" ] && [ "$V231_ACTUAL_SHA" = "$V231_SHA" ]; then
+    pass "v2.3.1 ($V231_PROG) is permanently immutable (--final, Authority: none, $V231_LEN B, SHA-256 $V231_ACTUAL_SHA)"
+  else
+    fail "v2.3.1 ($V231_PROG) parity mismatch (auth_tag=$V231_AUTH_TAG, sha=$V231_ACTUAL_SHA)"
+  fi
 else
-  fail "v2.3.1 ($V231_PROG) failed immutable A+ check"
+  fail "could not read v2.3.1 ProgramData ($V231_PD) from RPC"
 fi
 echo
 
