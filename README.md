@@ -106,6 +106,10 @@ npx qubitstead-vault verify-program --cluster mainnet
 
 [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) is a zero-dependency SDK and CLI. It exports `MAINNET_PROGRAM_ID`, `MAINNET_PROGRAM_DATA` and `DEVNET_PROGRAM_ID`, builds the public instruction layouts, derives vault and cash-note PDAs, and verifies WOTS+ cash-note signatures.
 
+### Solana V2 wire decoder
+
+[`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) is a zero-dependency decoder for Solana Legacy, v0, v1 and V2 transaction wire bytes. Its public reader is `decodeSolanaTransaction`. It supports the 8 KiB Edgenet MTU and 12 KiB wire probes.
+
 ### On-chain devnet addresses
 
 | Item | Value |
@@ -202,6 +206,7 @@ sha256sum onchain.so
 | [`tests/mock-cpi/`](tests/mock-cpi/src/lib.rs) | Test-only mock CPI target (not deployed) |
 | [`formal-proofs/PolicyVault.lean`](formal-proofs/PolicyVault.lean) | Lean 4 proofs of the guardrail invariants |
 | [`dsl/qs-policy.mjs`](dsl/qs-policy.mjs) | QS-Policy v1 canonical bijective codec |
+| [`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) | Zero-dependency Solana Legacy/v0/v1/V2 wire decoder (`decodeSolanaTransaction`) |
 | [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
 | [`verify.sh`](verify.sh) | One-command verification (optional mainnet and devnet dump parity) |
 | [`CHECKSUMS.sha256`](CHECKSUMS.sha256) | SHA-256 of every tracked file in this repository |
