@@ -1,3 +1,16 @@
+## Active Release: Policy-Vault v3 (`--final`, Immutable)
+
+- **Program ID:** `G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa`
+- **Upgrade Authority:** `none` (permanently immutable)
+- **Deployed Slot:** `486418241`
+- **Binary Size:** `93,016` bytes
+- **Binary SHA-256:** `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf`
+- **Status:** Developer-reviewed, not independently audited.
+- **Public Verification:** `https://qubitstead.com/tx-verify` · `https://qubitstead.com/api/v1/vault-stats`
+- **npm Package:** `@qubitstead/policy-vault@1.6.0`
+
+---
+
 # QubitStead Policy-Vault — Solana Mainnet Deployments
 
 All deployed Mainnet programs below are **permanently immutable (`--final`, Upgrade Authority: `none`)**. No developer, multisig, or admin key can ever alter their bytecode.

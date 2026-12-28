@@ -3,7 +3,8 @@
 > Open-source, immutable (`--final`, Authority: none) Solana post-quantum policy vault verifying NIST Falcon-512 and XMSS-64 signatures on-chain, plus offline zero-server PQ cryptographic CLIs.
 
 ## Live Mainnet Artifacts
-- Active Program v2.3.1: 7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH (71,560 B, SHA-256 ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802)
+- Active Program v3 (--final, immutable): G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa (93,016 B, Slot 486418241, SHA-256 430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf)
+- Prior Program v2.3.1 (--final, immutable): 7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH (71,560 B, SHA-256 ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802)
 - Legacy Program v1.2: 4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR
 - Bug Bounty Vault: 3W326vC37vRjgzYNHEEJF7y2oURa1TuerhRz8maTX8i
 - Quantum Heist Vault: 2fkucWMR2ZasFqSr819qtThFcdeGd6oJuz4EqDMR8Ghn
@@ -19,3 +20,15 @@
 - scripts/loop-receipt-falcon.mjs: Offline Falcon-512 Qubit Loop receipt signer/verifier (QBTSTD:LOOP-RECEIPT:v1)
 - scripts/agent-msg-falcon.mjs: Offline Falcon-512 AI-agent message signer/verifier (QBTSTD:AGENT-MSG:v1)
 - scripts/pq-deploy-manifest.mjs: Offline Falcon-512 Solana ELF deployment manifest signer/verifier (QBTSTD:ELF-MANIFEST:v1)
+
+## Live Edgenet V2 Native ML-DSA-44 Proofs (Zero Ed25519)
+- Edgenet Policy-Vault v3: G299pjw3D3LTetCCWQTwJYuMHJntCE2My5iMQj4EYAiT
+- Proof 1 (Init + Tombstone): 6ba1532679c699ff4b8190418c37b670b0c874bdf8347fa901ca215623ef1a6c (4,194 B, 7,086 CU)
+- Proof 2 (Under-Cap Spend + Over-Cap Custom:109 Reject): 721cf08e4da18aec88aeb251d417d86b1cb6d0b30337b88fe3d780b2bdfa9d6b (4,777 B, 57,054 CU)
+- Proof 3 (2-Signer Pure ML-DSA-44): 008f401abd49349ee5aa5bf40139ec48e9ed0e30d98a5f562c824b09998aff1b (7,954 B, 7,086 CU)
+- Proof 4 (0x1d AMM Swap CPI): f5413589000fef29918d87aad1adf172aed0f2cb17e124ba490bf6182eff8fa2 (5,130 B, 71,006 CU)
+
+## Public SDK & Verification Endpoints
+- npm: @qubitstead/policy-vault (1.6.0)
+- Tx Verifier: https://qubitstead.com/tx-verify
+- Live Vault Stats API: https://qubitstead.com/api/v1/vault-stats

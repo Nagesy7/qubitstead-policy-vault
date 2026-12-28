@@ -2,14 +2,15 @@
 
 **Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana mainnet (permanently immutable) and devnet. Developer-reviewed, not independently audited.**
 
-[![Mainnet Program (immutable)](https://img.shields.io/badge/mainnet-4TkF89Qm%E2%80%A6YrctR%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR)
+[![Mainnet v3 (immutable)](https://img.shields.io/badge/mainnet%20v3-G23Mrtrf%E2%80%A6kRZa%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa)
+[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.6.0-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
 [![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
 [![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
 [![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live Demos](https://img.shields.io/badge/live%20demos-qubitstead.com-orange)](https://qubitstead.com/vault-factory)
 
-Live demos: [Vault Factory](https://qubitstead.com/vault-factory) · [Break the Cap](https://qubitstead.com/break-the-cap) · [Collapse Cash Notes](https://qubitstead.com/cash-notes) · [Lean 4 proofs](https://qubitstead.com/security#lean4-badge) · Main release pack: [github.com/Nagesy7/qubitstead](https://github.com/Nagesy7/qubitstead)
+Live tools: [Vault Factory](https://qubitstead.com/vault-factory) · [Tx Verifier](https://qubitstead.com/tx-verify) · [Public REST API](https://qubitstead.com/api/v1/vault-stats) · [Break the Cap](https://qubitstead.com/break-the-cap) · [Collapse Cash Notes](https://qubitstead.com/cash-notes) · [Lean 4 proofs](https://qubitstead.com/security#lean4-badge) · Main release pack: [github.com/Nagesy7/qubitstead](https://github.com/Nagesy7/qubitstead)
 
 Quantum-safe spend guardrails for Solana wallets and AI agents, enforced **on-chain** by a single sBPF program written in Rust (`pinocchio`, no allocator, `no_std`). This repository lets anyone independently rebuild the deployed bytecode, rerun the adversarial test suite and the policy codec tests, and check the formal proofs.
 
@@ -42,7 +43,34 @@ Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 
 
 ## Deployments
 
-### Solana Mainnet (permanently immutable)
+### Solana Mainnet — Policy-Vault v3 (Active, Permanently Immutable)
+
+Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, rolling spending caps, Jupiter v6 CPI swaps, guardian timelocks, kill-switch, heir inheritance, and commit-reveal **QubitLaunch**. Developer-reviewed, not independently audited.
+
+| Item | Value |
+|---|---|
+| Cluster | Solana mainnet-beta |
+| Policy-Vault v3 Program ID | [`G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa`](https://explorer.solana.com/address/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa) |
+| Deployed at slot | 486,418,241 |
+| Upgrade authority | `none` (permanently immutable, `--final`) |
+| Binary SHA-256 | `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf` |
+| Size | 93,016 bytes |
+| Prior immutable v2.3.1 | [`7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH`](https://explorer.solana.com/address/7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) (71,560 B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`) |
+| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.6.0`) |
+| Public Verification | [`qubitstead.com/tx-verify`](https://qubitstead.com/tx-verify) · [`qubitstead.com/api/v1/vault-stats`](https://qubitstead.com/api/v1/vault-stats) |
+
+### Solana Edgenet V2 — Native ML-DSA-44 Proofs (Zero Ed25519 Signers)
+
+Verified live on `https://edgenet.solana.com` (SIMD-0742 `8,192 B` `TransactionV2` + SIMD-0759 native ML-DSA-44):
+
+| Proof | Tx Signature | Wire Size | CU |
+|---|---|---|---|
+| 1. Init Policy-Vault + Tombstone | `6ba1532679c699ff4b8190418c37b670b0c874bdf8347fa901ca215623ef1a6c` | 4,194 B | 7,086 |
+| 2. Under-Cap 0.05 SOL Spend (+ simulated over-cap `Custom: 109` reject in 734 CU) | `721cf08e4da18aec88aeb251d417d86b1cb6d0b30337b88fe3d780b2bdfa9d6b` | 4,777 B | 57,054 |
+| 3. 2-Signer Pure ML-DSA-44 `TransactionV2` | `008f401abd49349ee5aa5bf40139ec48e9ed0e30d98a5f562c824b09998aff1b` | 7,954 B | 7,086 |
+| 4. Full `0x1d` AMM Swap CPI + 0.20% Fee Routing | `f5413589000fef29918d87aad1adf172aed0f2cb17e124ba490bf6182eff8fa2` | 5,130 B | 71,006 |
+
+### Solana Mainnet (Legacy v1.2, permanently immutable)
 
 Policy-Vault v1.2 is deployed on **Solana mainnet**, and its upgrade authority has been revoked (`--final`), so the bytecode can never be changed. The mainnet bytecode is byte-for-byte identical to the devnet deployment and to the reproducible build of this repository.
 
