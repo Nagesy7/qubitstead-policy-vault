@@ -246,3 +246,15 @@ QubitStead is an experiment. Developer-reviewed, not independently audited.
 - **Result:** **10/10 core theorems PASS (`0 sorry`)**, verified with `#print axioms` showing only standard Lean 4 axioms (`propext`, `Classical.choice`, `Quot.sound`).
 - **Scope:** Models the state-machine rules and `0x0f` wire codec invariants of Policy-Vault v3 (spending caps, emergency XMSS-WOTS+ freeze, rent floor & lamport conservation, `0x0f` codec injectivity, and QubitLaunch zero-token full refund). Formal specs model the rules in `lib.rs`, not the compiled sBPF binary or cryptographic signature math — they complement runtime tests and differential fuzzing.
 - **Reproduce locally:** `cd formal-proofs/lean4 && lake build`
+
+## Differential Fuzzing
+
+- **File:** [`tests/diff-fuzz.mjs`](tests/diff-fuzz.mjs) — standalone, zero-dependency, deterministic (fixed PRNG seed), no network calls.
+- **Result:** **2,784/2,784 cases PASS** across 4 suites:
+  1. Falcon-512 `0x39` (666 B) differential fuzz vs. the reference verifier: 1,000 cases (includes the 667 B trailing-zero malleability check).
+  2. Policy-Vault `0x0f`/`0x15` instruction encoders + Token-2022 TLV parser: 1,000 cases (fail-closed).
+  3. Off-chain codecs: strict raw-UTF-8 JSON guard (duplicate keys, integers > 2^53-1), passkey-wrapped PQ key envelopes, and cold-signer Falcon-512 envelopes: 500 cases.
+  4. Prime-boundary (Falcon-512 `q=12289`, ML-DSA-44 `q=8380417`, u64 edges) + Riemann zeta-zero low-discrepancy fuzz of the `0x0f` wire codec and the Solana V2 wire decoder: 284 cases.
+- **Dependencies:** only relative repo files — [`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) and the vendored copies in [`tests/vendor/`](tests/vendor/) (`falcon512-browser.bundle.mjs`, `v3-vault-onboarding.mjs`, `pq-passkey-gate.mjs`, `cold-signer-core.mjs`, identical to the files served at qubitstead.com).
+- **Scope:** Differential fuzzing exercises the JavaScript reference decoders/encoders and off-chain codecs; it complements, and does not replace, the Lean 4 model proofs or the Mollusk SVM tests.
+- **Reproduce locally:** `node tests/diff-fuzz.mjs` (Node.js 18+)
