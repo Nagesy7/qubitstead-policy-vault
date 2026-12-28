@@ -1,0 +1,6 @@
+name = "policy_vault_v3_invariants"
+version = "0.1.0"
+defaultTargets = ["PolicyVaultV3Invariants"]
+
+[[lean_lib]]
+name = "PolicyVaultV3Invariants"

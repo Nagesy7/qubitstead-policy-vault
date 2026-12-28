@@ -239,3 +239,10 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 QubitStead is an experiment. Developer-reviewed, not independently audited.
+
+## Formal Verification (Lean 4)
+
+- **File:** [`formal-proofs/lean4/PolicyVaultV3Invariants.lean`](formal-proofs/lean4/PolicyVaultV3Invariants.lean) (`lakefile.toml`, `lean-toolchain`)
+- **Result:** **10/10 core theorems PASS (`0 sorry`)**, verified with `#print axioms` showing only standard Lean 4 axioms (`propext`, `Classical.choice`, `Quot.sound`).
+- **Scope:** Models the state-machine rules and `0x0f` wire codec invariants of Policy-Vault v3 (spending caps, emergency XMSS-WOTS+ freeze, rent floor & lamport conservation, `0x0f` codec injectivity, and QubitLaunch zero-token full refund). Formal specs model the rules in `lib.rs`, not the compiled sBPF binary or cryptographic signature math — they complement runtime tests and differential fuzzing.
+- **Reproduce locally:** `cd formal-proofs/lean4 && lake build`
