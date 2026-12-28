@@ -1,6 +1,12 @@
 name = "policy_vault_v3_invariants"
 version = "0.1.0"
-defaultTargets = ["PolicyVaultV3Invariants"]
+defaultTargets = ["PolicyVaultV3Invariants", "PolicyComposeInvariants", "CryptoAgilityInvariants"]
 
 [[lean_lib]]
 name = "PolicyVaultV3Invariants"
+
+[[lean_lib]]
+name = "PolicyComposeInvariants"
+
+[[lean_lib]]
+name = "CryptoAgilityInvariants"
