@@ -19,6 +19,8 @@ jobs:
           if [ -f CHECKSUMS.sha256 ]; then
             sha256sum -c CHECKSUMS.sha256
           fi
+      - name: Validate pinned immutable Mainnet programs.json
+        run: node scripts/verify-programs-json.mjs
       - name: Run zero-dependency SDK & wire-parity tests
         working-directory: sdk
         run: node --test test/*.test.mjs
@@ -28,3 +30,14 @@ jobs:
           node bin/qubitstead-vault.mjs --help >/dev/null
           node bin/qubitstead-vault.mjs edgenet-guide >/dev/null
           node bin/qubitstead-vault.mjs github-action >/dev/null
+
+  lean4-axiom-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean 4.37.1 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Run Lean 4 -DwarningAsError=true + kernel AxiomAudit.lean gate
+        run: bash formal-proofs/verify-lean4.sh
