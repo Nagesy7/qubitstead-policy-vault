@@ -22,11 +22,12 @@ import {
   EDGENET_MLDSA44_UPGRADE_GUIDE,
   buildPqDeployGithubActionYaml,
   parseDeadDropFileV2,
+  handleMcpRequest,
 } from "../index.mjs";
 
 function usage() {
   return [
-    "qubitstead-vault — QubitStead Policy-Vault v1.8.0 CLI",
+    "qubitstead-vault — QubitStead Policy-Vault v1.9.0 CLI",
     "",
     "Usage:",
     "  qubitstead-vault verify-program [--cluster mainnet|devnet] [--rpc <url>] [--vector <file>] [--offline] [--elf <file>]",
@@ -34,6 +35,8 @@ function usage() {
     "  qubitstead-vault inspect-note <notePda> [--cluster mainnet|devnet] [--rpc <url>]",
     "  qubitstead-vault keygen-note [--seed <hex>]",
     "  qubitstead-vault check-elf <program.so> [--max-bytes <n>]",
+    "  qubitstead-vault verify-deploy --manifest <file> --elf <program.so> [--program <id>] [--cluster <name>] [--max-bytes <n>] [--pin <hex>]",
+    "  qubitstead-vault mcp                      (zero-custody read-only stdio MCP server)",
     "  qubitstead-vault github-action [--program <id>] [--cluster <c>] [--pin <hex>] [--max-bytes <n>]",
     "  qubitstead-vault edgenet-guide",
     "  qubitstead-vault inspect-drop <file.qdrop>",
@@ -219,6 +222,23 @@ async function main(argv) {
   }
   if (cmd === "edgenet-guide") {
     console.log(JSON.stringify(EDGENET_MLDSA44_UPGRADE_GUIDE, null, 2));
+    return 0;
+  }
+  if (cmd === "mcp") {
+    const readline = await import("node:readline");
+    const rl = readline.createInterface({ input: process.stdin, terminal: false });
+    for await (const line of rl) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let req;
+      try { req = JSON.parse(trimmed); }
+      catch {
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n");
+        continue;
+      }
+      const res = await handleMcpRequest(req);
+      if (req.id !== undefined) process.stdout.write(JSON.stringify(res) + "\n");
+    }
     return 0;
   }
   if (cmd === "inspect-drop") {

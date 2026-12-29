@@ -1,7 +1,7 @@
 {
   "name": "@qubitstead/policy-vault",
-  "version": "1.8.0",
-  "description": "Zero-dependency SDK and CLI for QubitStead Policy-Vault: immutable Mainnet v3 (G23M), v2.3.1, QS-Policy v1, x402, crypto-agile ./pq-expansion, ./pq-messaging (QSPQM2/QSDD02), and verify-deploy CI gate on Solana.",
+  "version": "1.9.0",
+  "description": "Zero-dependency SDK and CLI for QubitStead Policy-Vault: immutable Mainnet v3 (G23M), v2.3.1, QS-Policy v1, x402, crypto-agile ./pq-expansion, ./pq-messaging, ./tlock (drand), ./chain-verify, ./webauthn-prf, and zero-custody ./mcp on Solana.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://qubitstead.com",
@@ -107,6 +107,26 @@
       "types": "./pq-messaging.d.ts",
       "import": "./pq-messaging.mjs",
       "default": "./pq-messaging.mjs"
+    },
+    "./tlock": {
+      "types": "./tlock-drand.d.ts",
+      "import": "./tlock-drand.mjs",
+      "default": "./tlock-drand.mjs"
+    },
+    "./chain-verify": {
+      "types": "./chain-verify.d.ts",
+      "import": "./chain-verify.mjs",
+      "default": "./chain-verify.mjs"
+    },
+    "./webauthn-prf": {
+      "types": "./webauthn-prf.d.ts",
+      "import": "./webauthn-prf.mjs",
+      "default": "./webauthn-prf.mjs"
+    },
+    "./mcp": {
+      "types": "./mcp-server.d.ts",
+      "import": "./mcp-server.mjs",
+      "default": "./mcp-server.mjs"
     }
   },
   "types": "./index.d.ts",

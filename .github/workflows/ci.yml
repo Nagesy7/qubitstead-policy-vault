@@ -1,0 +1,30 @@
+name: QubitStead Policy-Vault CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  sdk-and-checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify CHECKSUMS.sha256
+        run: |
+          if [ -f CHECKSUMS.sha256 ]; then
+            sha256sum -c CHECKSUMS.sha256
+          fi
+      - name: Run zero-dependency SDK & wire-parity tests
+        working-directory: sdk
+        run: node --test test/*.test.mjs
+      - name: Verify Policy-Vault CLI smoke commands
+        working-directory: sdk
+        run: |
+          node bin/qubitstead-vault.mjs --help >/dev/null
+          node bin/qubitstead-vault.mjs edgenet-guide >/dev/null
+          node bin/qubitstead-vault.mjs github-action >/dev/null

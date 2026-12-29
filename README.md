@@ -3,7 +3,7 @@
 **Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana mainnet (permanently immutable) and devnet. Developer-reviewed, not independently audited.**
 
 [![Mainnet v3 (immutable)](https://img.shields.io/badge/mainnet%20v3-G23Mrtrf%E2%80%A6kRZa%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa)
-[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.8.0-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
+[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.9.0-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
 [![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
 [![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
 [![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
@@ -56,7 +56,7 @@ Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade aut
 | Binary SHA-256 | `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf` |
 | Size | 93,016 bytes |
 | Prior immutable v2.3.1 | [`7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH`](https://explorer.solana.com/address/7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) (71,560 B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`) |
-| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.8.0`) |
+| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.9.0`) |
 | Public Verification | [`qubitstead.com/tx-verify`](https://qubitstead.com/tx-verify) · [`qubitstead.com/api/v1/vault-stats`](https://qubitstead.com/api/v1/vault-stats) |
 
 ### Solana Edgenet V2 — Native ML-DSA-44 Proofs (Zero Ed25519 Signers)
@@ -211,6 +211,11 @@ sha256sum onchain.so
 | [`sdk/pq-messaging.mjs`](sdk/pq-messaging.mjs) | SDK 1.8.0 crypto-agile encrypted messages and dead drops (developer-reviewed, not independently audited) |
 | [`sdk/pq-expansion-core.mjs`](sdk/pq-expansion-core.mjs) | SDK 1.8.0 crypto-agile agent messages, sealed-bid auctions, capsules, and deployment manifests (developer-reviewed, not independently audited) |
 | [`sdk/bin/qubitstead-vault.mjs`](sdk/bin/qubitstead-vault.mjs) | SDK 1.8.0 CLI, including the verify-deploy CI gate (developer-reviewed, not independently audited) |
+| [`sdk/tlock-drand.mjs`](sdk/tlock-drand.mjs) | SDK 1.9.0 classical drand Quicknet timelock encryption (developer-reviewed, not independently audited) |
+| [`sdk/chain-verify.mjs`](sdk/chain-verify.mjs) | SDK 1.9.0 read-only Solana program and chain verification (developer-reviewed, not independently audited) |
+| [`sdk/webauthn-prf.mjs`](sdk/webauthn-prf.mjs) | SDK 1.9.0 WebAuthn PRF key wrapping (developer-reviewed, not independently audited) |
+| [`sdk/mcp-server.mjs`](sdk/mcp-server.mjs) | SDK 1.9.0 zero-custody MCP server (developer-reviewed, not independently audited) |
+| [`formal-proofs/PolicyVaultV3.lean`](formal-proofs/PolicyVaultV3.lean) | Lean 4 proofs for selected Policy-Vault v3 invariants (developer-reviewed, not independently audited) |
 | [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
 | [`verify.sh`](verify.sh) | One-command verification (optional mainnet and devnet dump parity) |
 | [`CHECKSUMS.sha256`](CHECKSUMS.sha256) | SHA-256 of every tracked file in this repository |
