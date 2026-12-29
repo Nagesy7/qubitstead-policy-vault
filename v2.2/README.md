@@ -11,7 +11,7 @@
 2. **Depth-6 XMSS-64 (64-Leaf WOTS+) Isolated Trees:** Separate Merkle roots for Primary (`TREE_PRIMARY=0`), Emergency Freeze/Unfreeze (`TREE_KILL=1`), and Quantum Heist Vouchers (`TREE_VOUCHER=2`), with `kill_root != voucher_root` enforced on init and isolated Tombstone bitmaps.
 3. **Out-of-Order Burn-on-Redemption Vouchers (`0x16`):** Pre-signed XMSS-64 Vouchers redeem in any order while permanently burning their Tombstone leaf bit (`ERR_LEAF_ALREADY_USED` on replay).
 4. **Authenticated Unfreeze & Key Recovery (`0x17`):** Consumes an unused `TREE_KILL` leaf to unfreeze a frozen vault and rotate primary to a fresh active PQ verifier.
-5. **Velocity Circuit-Breaker & Hygiene:** Per-tx + 9,000-slot rolling window spend/ops caps, rent-exempt floor enforcement, top-level sysvar check (CPI forbidden on seal/rotate), `ERR_SELF_TRANSFER`, `checked_add`, and fail-closed guard on inactive `SIMD-0759` verifier (`vid == 3`).
+5. **Velocity Circuit-Breaker & Hygiene:** Per-tx + 9,000-slot tumbling window spend/ops caps (window resets as a whole), rent-exempt floor enforcement, top-level sysvar check (CPI forbidden on seal/rotate), `ERR_SELF_TRANSFER`, `checked_add`, and fail-closed guard on inactive `SIMD-0759` verifier (`vid == 3`).
 
 ## Live Devnet E2E Verification Receipts (4/4 Confirmed)
 - **Init Vault + Live `invoke_signed` Tombstone PDA CPI (`0x0f` + `0x15`):** `5Dz7VhmYQSZ3iTg7DQfaUqaW11zfSxkJxwfqUnDvxnJ37yFTiFz6PsfLcbXo7yKcPQufR8gyVigk1a8xbGXmYj11`

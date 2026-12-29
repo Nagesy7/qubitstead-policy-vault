@@ -3,7 +3,7 @@
 **Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana mainnet (permanently immutable) and devnet. Developer-reviewed, not independently audited.**
 
 [![Mainnet v3 (immutable)](https://img.shields.io/badge/mainnet%20v3-G23Mrtrf%E2%80%A6kRZa%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa)
-[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.6.0-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
+[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.6.2-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
 [![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
 [![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
 [![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
@@ -22,7 +22,7 @@ One program, three products:
 |---|---|
 | **AI-Agent Spend Guardrails** | The owner keeps an offline post-quantum root key (WOTS+ one-time signatures under a Merkle tree). An AI agent or trading bot only receives a *delegate* key that can spend within on-chain limits: a per-transaction maximum and a rolling two-window epoch cap, per mint, plus an allowlist of target programs. The delegate can never raise its own caps, approve or re-assign token authorities, close accounts, or drain rent. An optional *watchtower* key can pause (freeze) the vault but can never move funds. |
 | **One-Time Collapse Cash Notes** | A sender locks SOL in a note PDA committed to a one-time WOTS+ key. The recipient redeems it with a signature bound to their own recipient address, so a mempool front-runner cannot redirect the payout. The note is burned on redemption. |
-| **Legacy Mode Heir Recovery** | The owner names an heir and a heartbeat interval. If the heartbeat lapses past the interval, the heir can recover the vault's SOL and SPL tokens, even while the vault is frozen. |
+| **Legacy Mode Heir Recovery** | The owner names an heir and a heartbeat interval. If the heartbeat lapses past the interval, the heir can recover the vault's SOL and SPL tokens, but only while the vault is active: on the deployed v3 program a frozen vault rejects both heir-claim steps (`0x1a` initiate and `0x1c` finalize return `ERR_FROZEN`) until the vault is unfrozen. |
 
 ### Instruction set
 
@@ -45,7 +45,7 @@ Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 
 
 ### Solana Mainnet — Policy-Vault v3 (Active, Permanently Immutable)
 
-Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, rolling spending caps, Jupiter v6 CPI swaps, guardian timelocks, kill-switch, heir inheritance, and commit-reveal **QubitLaunch**. Developer-reviewed, not independently audited.
+Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, tumbling-window spending caps (a `9,000`-slot window that resets as a whole, not a rolling window), Jupiter v6 CPI swaps, guardian timelocks, kill-switch, heir inheritance, and commit-reveal **QubitLaunch**. Developer-reviewed, not independently audited.
 
 | Item | Value |
 |---|---|
@@ -56,7 +56,7 @@ Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade aut
 | Binary SHA-256 | `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf` |
 | Size | 93,016 bytes |
 | Prior immutable v2.3.1 | [`7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH`](https://explorer.solana.com/address/7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) (71,560 B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`) |
-| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.6.0`) |
+| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.6.2`) |
 | Public Verification | [`qubitstead.com/tx-verify`](https://qubitstead.com/tx-verify) · [`qubitstead.com/api/v1/vault-stats`](https://qubitstead.com/api/v1/vault-stats) |
 
 ### Solana Edgenet V2 — Native ML-DSA-44 Proofs (Zero Ed25519 Signers)
@@ -219,9 +219,20 @@ sha256sum onchain.so
 2. `rolling_window_blocks_2x_boundary_burst`: the epoch boundary cannot be straddled to spend twice the cap.
 3. `delegate_cannot_escalate_policy`: delegate spends never change the policy fields.
 4. `delegate_trace_preserves_policy`: the same holds across any sequence of delegate spends.
-5. `frozen_blocks_delegate_preserves_heir_recovery`: freezing blocks the delegate but never blocks heir recovery once the heartbeat has lapsed.
+5. `frozen_blocks_delegate_preserves_heir_recovery`: in the Lean 4 *model*, freezing blocks the delegate but never blocks heir recovery once the heartbeat has lapsed. This is a property of the v1.2-era model only; the deployed v3 program does **not** provide it (see "Deployed v3 behaviour notes" below).
 6. `root_action_leaf_strictly_monotonic`: an accepted root action strictly advances the minimum leaf index.
 7. `same_root_trace_leaf_strictly_increasing`: leaf indices strictly increase across a trace of accepted actions under the same root.
+
+## Deployed v3 behaviour notes
+
+These notes correct earlier documentation so it matches the deployed Policy-Vault v3 bytecode. They come from a developer review of the automated FYEO AI scan (an automated scan, not an independent audit). The mainnet program cannot be changed, so these are documentation clarifications plus SDK-side guardrails.
+
+- **Frozen vaults block heir claims until unfrozen (FYEO #1, #6).** Both heir-claim steps, `ix_initiate_heir_claim` (`0x1a`) and `ix_finalize_heir_claim` (`0x1c`), require `STATUS_ACTIVE` and return `ERR_FROZEN` otherwise. A freeze by the cancel-only guardian (`0x21`) or the kill switch (`0x11`) therefore pauses heir recovery until the vault is unfrozen through the kill-tree unfreeze path (`0x17`). Keep the kill/unfreeze key available, and do not rely on heir recovery while a vault is frozen.
+- **The `9,000`-slot velocity cap is a tumbling window, not a rolling window (FYEO #10, #11).** `check_and_update_velocity` resets its counters only once `current_slot >= win_start + 9,000`. Because the window resets as a whole, spends near the end of one window and the start of the next can total up to twice the per-window cap within a span shorter than `9,000` slots. The same applies to the v2.2 program variant. Size per-window caps with that boundary burst in mind.
+- **Not every outflow path is velocity-checked (FYEO #3, #9, #16, #20).** The per-transaction ceiling and the velocity window are enforced on the paths that call them (for example batch-leaf execution `0x13`, SOL voucher redemption `0x16`, and WSOL-input swaps `0x1d`). The large-withdrawal queue/execute path (`0x20`), the token voucher claim (`0x1e`), and non-WSOL swap inputs are bounded by their own PQ authorization, timelock, nonce and voucher-leaf checks instead, and `0x1e` does not check an expiry slot. Treat voucher amounts and large-withdrawal amounts as limited by the signer that authorizes them.
+- **Jupiter swaps accept `min_out_net = 0` on-chain (FYEO #13).** The program checks `net_received >= min_out_net` and binds `route_hash`, but it does not require a positive minimum and does not bind the Jupiter CPI remaining-account list to the signature. SDK `1.6.2` refuses to build or sign a `0x1d` swap unless `min_out_net > 0`, and callers should verify the remaining accounts client-side.
+- **Prefer stateless heir keys.** Heir keys can be Falcon-512, ML-DSA-44 or XMSS-WOTS+. Stateful XMSS-WOTS+ heir leaves must never sign twice (FYEO #7, #15). SDK `1.6.2` defaults heir configuration to Falcon-512 and refuses XMSS-WOTS+ heir keys unless explicitly allowed.
+- **Token-2022 mint filter scope (FYEO #21).** `validate_mint_safe` rejects the `PermanentDelegate` (12) and `TransferHook` (14) extensions. It does not reject a mint freeze authority or other extensions such as `TransferFeeConfig` or `DefaultAccountState`; only use mints you trust.
 
 ## Threat Model / Honest Scope
 

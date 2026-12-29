@@ -15,7 +15,7 @@ AI agents holding a raw Solana Ed25519 private key have two fatal failure modes:
 | Layer | Opcode | On-Chain Enforcement |
 |---|---|---|
 | **1. Off-Curve PQ Root** | `0x0f` | Funds live in a non-Ed25519 PDA (`isOnEd25519Curve == false`). Root authority is **Falcon-512** (`7iEa8k…1m8`) or **XMSS-64 / WOTS+** hash-based fallback. |
-| **2. Rolling Velocity Caps** | `0x0f` / `0x10` | Per-tx ceiling + rolling `9,000`-slot (`~1h`) outflow cap enforced inside the vault state machine. |
+| **2. Tumbling Velocity Caps** | `0x0f` / `0x10` | Per-tx ceiling + tumbling `9,000`-slot (`~1h`) outflow window enforced inside the vault state machine (the window resets as a whole, so boundary spends can reach up to 2x the cap). |
 | **3. Gasless Agent Vouchers (`x402`)** | `0x1e` | Agent or treasury signs a `762`-byte single-use Token-2022/USDC voucher bound to `(mint, recipient, amount, expiry_slot, leaf_index)`. Any relayer settles it (`0` SOL needed by payer), and the leaf is permanently burned in a non-closeable Tombstone bitmap. |
 | **4. Bounded DEX Swaps (Qubit Loop)** | `0x1d` | Live Mainnet Jupiter v6 CPI (`1,165` B with v0 ALT, `143,226` CU) enforcing `route_hash`, `max_in`, `min_out_net`, `expiry_slot`, Token-2022 extension safety, and exact on-chain fee routing (`fdAn1rr3…pJfsBc`). |
 | **5. `456`-CU Cancel-Only Guardian** | `0x21` | A separate watchdog (or SIMD-0759 typed signer on future Solana upgrades) can freeze the vault and wipe any pending large timelocked withdrawal (`0x20`) in `~456` CU — with **zero spend or unfreeze power**. |
