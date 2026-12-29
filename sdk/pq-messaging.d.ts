@@ -1,0 +1,34 @@
+export const MAGIC_MSG_V1: Uint8Array;
+export const MAGIC_MSG_V2: Uint8Array;
+export const MAGIC_DD_V1: Uint8Array;
+export const MAGIC_DD_V2: Uint8Array;
+export const MSG_ARMOR: string;
+export const DD_ARMOR: string;
+export const DD_MODE: Readonly<{ RECIPIENT: 1; RECIPIENT_SIGNED: 2; LINK: 3; PASSPHRASE: 4 }>;
+export const KEM_PROFILES: Readonly<Record<number, { kemId: number; name: string; label: string; pkBytes: number; ctBytes: number; ssBytes: number }>>;
+export const AGILE_MSG_SIGNERS: readonly string[];
+export const MIN_SCRYPT_N: number;
+export const MAX_SCRYPT_N: number;
+export const MAX_SCRYPT_R: number;
+export const MAX_SCRYPT_P: number;
+export const MAX_SCRYPT_MEMORY: number;
+export const DEFAULT_SCRYPT_PARAMS: Readonly<{ N: number; r: number; p: number }>;
+export const DOMAIN_V2: Readonly<Record<string, string>>;
+export class PQMessagingError extends Error {
+  code: string;
+  constructor(code: string, message: string);
+}
+export function resolveKemProfile(idOrName?: number | string): { kemId: number; name: string; label: string; pkBytes: number; ctBytes: number; ssBytes: number };
+export function resolveMsgSignScheme(idOrName?: number | string): any;
+export function validateScryptParams(N: number, r: number, p: number): void;
+export function b64uEncode(bytes: Uint8Array): string;
+export function b64uDecode(str: string): Uint8Array;
+export function armor(label: string, wire: Uint8Array): string;
+export function unarmor(text: string, label: string): Uint8Array;
+export function encryptSignMessageV2(opts: any): Promise<{ wire: Uint8Array; armored: string; kemId: number; kemName: string; algId: string }>;
+export function parseMessageWireV2(wire: Uint8Array): any;
+export function decryptVerifyMessageV2(opts: any): Promise<any>;
+export function sealDeadDropV2(opts: any): Promise<{ wire: Uint8Array; linkKeyBytes: Uint8Array | null; fileText: string; attachment: any }>;
+export function parseDeadDropV2(wire: Uint8Array): any;
+export function parseDeadDropFileV2(text: string): any;
+export function openDeadDropV2(opts: any): Promise<any>;

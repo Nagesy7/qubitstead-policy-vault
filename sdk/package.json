@@ -1,0 +1,135 @@
+{
+  "name": "@qubitstead/policy-vault",
+  "version": "1.8.0",
+  "description": "Zero-dependency SDK and CLI for QubitStead Policy-Vault: immutable Mainnet v3 (G23M), v2.3.1, QS-Policy v1, x402, crypto-agile ./pq-expansion, ./pq-messaging (QSPQM2/QSDD02), and verify-deploy CI gate on Solana.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://qubitstead.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nagesy7/qubitstead-policy-vault.git"
+  },
+  "keywords": [
+    "solana",
+    "post-quantum",
+    "policy-vault",
+    "qubitstead",
+    "cash-notes",
+    "wots",
+    "x402",
+    "crypto-agility"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs",
+      "default": "./index.mjs"
+    },
+    "./agent-guard": {
+      "types": "./agent-guard.d.ts",
+      "import": "./agent-guard.mjs",
+      "default": "./agent-guard.mjs"
+    },
+    "./watchtower-autofreeze": {
+      "types": "./watchtower-autofreeze.d.ts",
+      "import": "./watchtower-autofreeze.mjs"
+    },
+    "./capsules": {
+      "types": "./capsules.d.ts",
+      "import": "./capsules.mjs"
+    },
+    "./launchpad": {
+      "types": "./launchpad-guard.d.ts",
+      "import": "./launchpad-guard.mjs"
+    },
+    "./mlkem": {
+      "types": "./mlkem-capsule-lock.d.ts",
+      "import": "./mlkem-capsule-lock.mjs"
+    },
+    "./token-cash-notes": {
+      "types": "./token-cash-note-sdk.d.ts",
+      "import": "./token-cash-note-sdk.mjs"
+    },
+    "./presign-firewall": {
+      "types": "./presign-firewall.d.ts",
+      "import": "./presign-firewall.mjs"
+    },
+    "./falcon-grinder": {
+      "types": "./falcon512-cu-grinder.d.ts",
+      "import": "./falcon512-cu-grinder.mjs",
+      "default": "./falcon512-cu-grinder.mjs"
+    },
+    "./flywheel": {
+      "types": "./flywheel-engine.d.ts",
+      "import": "./flywheel-engine.mjs",
+      "default": "./flywheel-engine.mjs"
+    },
+    "./pumpfun-flush": {
+      "types": "./pumpfun-flush-and-curve.d.ts",
+      "import": "./pumpfun-flush-and-curve.mjs",
+      "default": "./pumpfun-flush-and-curve.mjs"
+    },
+    "./x402-policy-guard": {
+      "types": "./x402-policy-guard.d.ts",
+      "import": "./x402-policy-guard.mjs",
+      "default": "./x402-policy-guard.mjs"
+    },
+    "./pq-verifier-registry": {
+      "types": "./pq-verifier-registry.d.ts",
+      "import": "./pq-verifier-registry.mjs",
+      "default": "./pq-verifier-registry.mjs"
+    },
+    "./jupiter-swap-guard": {
+      "types": "./jupiter-swap-guard.d.ts",
+      "import": "./jupiter-swap-guard.mjs",
+      "default": "./jupiter-swap-guard.mjs"
+    },
+    "./heir-key-policy": {
+      "types": "./heir-key-policy.d.ts",
+      "import": "./heir-key-policy.mjs",
+      "default": "./heir-key-policy.mjs"
+    },
+    "./v3": {
+      "types": "./v3.d.ts",
+      "import": "./v3.mjs",
+      "default": "./v3.mjs"
+    },
+    "./pq-expansion": {
+      "types": "./pq-expansion-core.d.ts",
+      "import": "./pq-expansion-core.mjs",
+      "default": "./pq-expansion-core.mjs"
+    },
+    "./pq-messaging": {
+      "types": "./pq-messaging.d.ts",
+      "import": "./pq-messaging.mjs",
+      "default": "./pq-messaging.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "bin": {
+    "qubitstead-vault": "bin/qubitstead-vault.mjs",
+    "qs-vault": "bin/qubitstead-vault.mjs"
+  },
+  "files": [
+    "bin",
+    "vectors",
+    "*.mjs",
+    "*.d.ts"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@noble/post-quantum": ">=0.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@noble/post-quantum": {
+      "optional": true
+    }
+  },
+  "private": true
+}

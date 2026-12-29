@@ -29,6 +29,6 @@
 - Proof 4 (0x1d AMM Swap CPI): f5413589000fef29918d87aad1adf172aed0f2cb17e124ba490bf6182eff8fa2 (5,130 B, 71,006 CU)
 
 ## Public SDK & Verification Endpoints
-- npm: @qubitstead/policy-vault (1.7.0)
+- npm: @qubitstead/policy-vault (1.8.0)
 - Tx Verifier: https://qubitstead.com/tx-verify
 - Live Vault Stats API: https://qubitstead.com/api/v1/vault-stats

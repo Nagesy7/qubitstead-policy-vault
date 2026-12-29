@@ -1,0 +1,15 @@
+{
+  "name": "qubitstead-policy-vault",
+  "version": "1.2.0",
+  "cluster": "devnet",
+  "programId": "kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub",
+  "sha256": "c9b5629017931a1e73a23047034d964b377884af7a6b4acc7fca68b6fda49e20",
+  "bytes": 54136,
+  "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
+  "devnetProgramId": "kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub",
+  "mainnetProgramId": "4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR",
+  "mainnetProgramData": "6xZHjqokFEDjbHF1csMWeVuRinJ39pFz9QnRuL2Jmdne",
+  "mainnetDeploySlot": 485577551,
+  "authority": "none",
+  "immutable": true
+}
