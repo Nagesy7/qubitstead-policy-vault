@@ -5,12 +5,16 @@
  * Pure WebCrypto + standard btoa/atob (zero Node Buffer, zero innerHTML, zero plaintext persistence).
  */
 
+import { scryptAsync } from "./pq-backup-scrypt.bundle.mjs";
+
 const TE = new TextEncoder();
 const TD = new TextDecoder();
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 export const SUPPORTED_KDFS = Object.freeze({
   "pbkdf2-hmac-sha256": Object.freeze({ minIterations: 600_000, maxIterations: 5_000_000, saltBytes: 16 }),
+  // Bounded memory-hard scrypt: N = 2^logN with logN 15..20, r = 8, p = 1.
+  "scrypt": Object.freeze({ minLogN: 15, maxLogN: 20, defaultLogN: 15, r: 8, p: 1, saltBytes: 16 }),
 });
 
 export const SUPPORTED_CIPHERS = Object.freeze({
@@ -66,16 +70,40 @@ function concatBytes(...parts) {
   return out;
 }
 
+async function importAesKey(raw32) {
+  return crypto.subtle.importKey("raw", raw32, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
 async function deriveAesKey(passphrase, kdfSpec, salt) {
   if (typeof passphrase !== "string" || passphrase.length === 0) throw new Error("Passphrase required");
   const cfg = Object.hasOwn(SUPPORTED_KDFS, kdfSpec.id) ? SUPPORTED_KDFS[kdfSpec.id] : null;
   if (!cfg) throw new Error(`Unsupported KDF: ${kdfSpec.id}`);
+  if (salt.length < cfg.saltBytes) throw new Error("Salt too short");
+  const norm = passphrase.normalize("NFKC");
+  const passBytes = TE.encode(norm);
+  try {
+    return await deriveAesKeyFromBytes(passBytes, kdfSpec, salt);
+  } finally {
+    passBytes.fill(0);
+  }
+}
+
+async function deriveAesKeyFromBytes(passBytes, kdfSpec, salt) {
+  const cfg = Object.hasOwn(SUPPORTED_KDFS, kdfSpec.id) ? SUPPORTED_KDFS[kdfSpec.id] : null;
+  if (!cfg) throw new Error(`Unsupported KDF: ${kdfSpec.id}`);
+  if (kdfSpec.id === "scrypt") {
+    const logN = kdfSpec.logN;
+    if (!Number.isInteger(logN) || logN < cfg.minLogN || logN > cfg.maxLogN) {
+      throw new Error(`scrypt logN out of safe bounds (${cfg.minLogN}..${cfg.maxLogN})`);
+    }
+    if ((kdfSpec.r ?? cfg.r) !== cfg.r || (kdfSpec.p ?? cfg.p) !== cfg.p) throw new Error("Unsupported scrypt r/p (expected r=8, p=1)");
+    const raw = new Uint8Array(await scryptAsync(passBytes, salt, { N: 2 ** logN, r: cfg.r, p: cfg.p, dkLen: 32, maxmem: 2 ** 32 }));
+    try { return await importAesKey(raw); } finally { raw.fill(0); }
+  }
   if (!Number.isInteger(kdfSpec.iterations) || kdfSpec.iterations < cfg.minIterations || kdfSpec.iterations > cfg.maxIterations) {
     throw new Error(`KDF iterations out of safe bounds (${cfg.minIterations}..${cfg.maxIterations})`);
   }
-  if (salt.length < cfg.saltBytes) throw new Error("Salt too short");
-  const norm = passphrase.normalize("NFKC");
-  const baseKey = await crypto.subtle.importKey("raw", TE.encode(norm), "PBKDF2", false, ["deriveKey"]);
+  const baseKey = await crypto.subtle.importKey("raw", passBytes, "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", salt, iterations: kdfSpec.iterations, hash: "SHA-256" },
     baseKey,
@@ -83,6 +111,21 @@ async function deriveAesKey(passphrase, kdfSpec, salt) {
     false,
     ["encrypt", "decrypt"]
   );
+}
+
+/** Vault-bound AAD suffix: present programId/vaultAddress are authenticated, so swapping either in the JSON fails decryption. */
+function vaultBindingSuffix(binding) {
+  if (!binding) return "";
+  const pid = binding.programId, va = binding.vaultAddress;
+  const hasPid = pid !== undefined && pid !== null && pid !== "";
+  const hasVa = va !== undefined && va !== null && va !== "";
+  if (!hasPid && !hasVa) return "";
+  if (!hasPid || !hasVa) throw new Error("Recovery kit binding requires both programId and vaultAddress");
+  return `|programId=${String(pid)}|vaultAddress=${String(va)}`;
+}
+
+function kdfCostLabel(kdf) {
+  return kdf.id === "scrypt" ? `logN=${kdf.logN}|r=${kdf.r}|p=${kdf.p}` : String(kdf.iterations);
 }
 
 export async function sealRecoveryKitAgile(payloadObj, passphrase, opts = {}) {
@@ -95,13 +138,19 @@ export async function sealRecoveryKitAgile(payloadObj, passphrase, opts = {}) {
   const cipherCfg = Object.hasOwn(SUPPORTED_CIPHERS, cipherId) ? SUPPORTED_CIPHERS[cipherId] : null;
   if (!kdfCfg) throw new Error(`Unsupported KDF: ${kdfId}`);
   if (!cipherCfg) throw new Error(`Unsupported cipher: ${cipherId}`);
-  const iterations = opts.iterations ?? kdfCfg.minIterations;
-
   const salt = crypto.getRandomValues(new Uint8Array(kdfCfg.saltBytes));
   const iv = crypto.getRandomValues(new Uint8Array(cipherCfg.ivBytes));
-  const kdf = { id: kdfId, iterations, saltB64: b64e(salt) };
+  let kdf;
+  if (kdfId === "scrypt") {
+    const logN = opts.logN ?? kdfCfg.defaultLogN;
+    kdf = { id: kdfId, logN, r: kdfCfg.r, p: kdfCfg.p, saltB64: b64e(salt) };
+  } else {
+    const iterations = opts.iterations ?? kdfCfg.minIterations;
+    kdf = { id: kdfId, iterations, saltB64: b64e(salt) };
+  }
   const cipher = { id: cipherId, ivB64: b64e(iv) };
-  const aad = TE.encode(`qs-recovery-kit-v3|${kdf.id}|${kdf.iterations}|${cipher.id}|${kdf.saltB64}|${cipher.ivB64}`);
+  const binding = opts.binding;
+  const aad = TE.encode(`qs-recovery-kit-v3|${kdf.id}|${kdfCostLabel(kdf)}|${cipher.id}|${kdf.saltB64}|${cipher.ivB64}` + vaultBindingSuffix(binding));
 
   const key = await deriveAesKey(passphrase, kdf, salt);
   const pt = TE.encode(JSON.stringify(payloadObj));
@@ -120,11 +169,12 @@ export async function openRecoveryKitAgile(envelope, passphrase) {
 
   if (envelope.schema === "qs-recovery-kit-v3") {
     const { kdf, cipher, ciphertextB64 } = envelope;
+    const binding = envelope;
     if (!kdf || !cipher || !Object.hasOwn(SUPPORTED_CIPHERS, cipher.id)) throw new Error("Unsupported or missing KDF/cipher");
     const salt = b64d(kdf.saltB64);
     const iv = b64d(cipher.ivB64);
     if (iv.length !== SUPPORTED_CIPHERS[cipher.id].ivBytes) throw new Error("Invalid IV length");
-    const aad = TE.encode(`qs-recovery-kit-v3|${kdf.id}|${kdf.iterations}|${cipher.id}|${kdf.saltB64}|${cipher.ivB64}`);
+    const aad = TE.encode(`qs-recovery-kit-v3|${kdf.id}|${kdfCostLabel(kdf)}|${cipher.id}|${kdf.saltB64}|${cipher.ivB64}` + vaultBindingSuffix(binding));
     const key = await deriveAesKey(passphrase, kdf, salt);
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: aad }, key, b64d(ciphertextB64)));
     try { return JSON.parse(TD.decode(pt)); } finally { pt.fill(0); }
