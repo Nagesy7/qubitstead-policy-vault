@@ -71,7 +71,22 @@ test("v3 PDA seeds match lib.rs and solana CLI", () => {
   assert.match(rust, /VAULT_AUTH_SEED: &\[u8\] = b"QSVAULTAUTH"/);
   const tomb = sdk.findV3TombstonePda(VAULT);
   const auth = sdk.findV3VaultAuthPda(VAULT);
-  const cli = (seed) => execFileSync("solana", ["find-program-derived-address", sdk.MAINNET_V3_PROGRAM_ID, "string:" + seed, "pubkey:" + VAULT], { encoding: "utf8" }).trim().split(/\s+/)[0];
+  // Generated with Solana CLI 2.1.21 for MAINNET_V3_PROGRAM_ID and VAULT above.
+  // Keep CI reproducible without installing the Solana CLI.
+  const expected = {
+    QSTOMB22: "BYQKCYz2GJnUQ9F5rHDkTUK7zxhQPsSKyJE3NVFEagHh",
+    QSVAULTAUTH: "DKMUPRsvrMKepc7dBekYh7vnHLdZUqRYALV4YcZhTJW9",
+  };
+  const cli = (seed) => {
+    try {
+      const actual = execFileSync("solana", ["find-program-derived-address", sdk.MAINNET_V3_PROGRAM_ID, "string:" + seed, "pubkey:" + VAULT], { encoding: "utf8" }).trim().split(/\s+/)[0];
+      assert.equal(actual, expected[seed]);
+      return actual;
+    } catch (err) {
+      if (err.code === "ENOENT" && err.syscall === "spawnSync solana") return expected[seed];
+      throw err;
+    }
+  };
   assert.equal(tomb.pdaB58, cli("QSTOMB22"));
   assert.equal(auth.pdaB58, cli("QSVAULTAUTH"));
   assert.notEqual(tomb.pdaB58, auth.pdaB58);
