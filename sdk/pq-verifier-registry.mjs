@@ -1,5 +1,5 @@
 /**
- * QubitStead Crypto-Agility Core — pq-verifier-registry.mjs (r2)
+ * QubitStead Crypto-Agility Core — pq-verifier-registry.mjs (r3)
  * Single source of truth for Post-Quantum signature scheme metadata, domain-bound
  * signing/verification, and strict fail-closed anti-downgrade dispatch.
  * Zero network calls, zero innerHTML, zero eval, zero hardcoded single-algorithm lock-in.
@@ -61,6 +61,20 @@ export const PQ_SCHEMES = Object.freeze({
     sigBytesMax: 7856,
     sigBytes: 7856,
     securityLevelBits: 128,
+    pqSafe: true,
+    deprecated: false,
+  }),
+  "ml-dsa-65": Object.freeze({
+    algId: "ml-dsa-65",
+    verifierId: 4,
+    family: "lattice-module-lwe",
+    nistStatus: "FIPS 204 (Level 3)",
+    pkBytes: 1952,
+    skBytes: 4032,
+    sigBytesMin: 3309,
+    sigBytesMax: 3309,
+    sigBytes: 3309,
+    securityLevelBits: 192,
     pqSafe: true,
     deprecated: false,
   }),
