@@ -45,7 +45,7 @@ Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 
 
 ### Solana Mainnet — Policy-Vault v3 (Active, Permanently Immutable)
 
-Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, tumbling-window spending caps (a `9,000`-slot window that resets as a whole, not a rolling window), Jupiter v6 CPI swaps, guardian timelocks, kill-switch, heir inheritance. Developer-reviewed, not independently audited.
+Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, tumbling-window spending caps (a `9,000`-slot window that resets as a whole, not a rolling window), Jupiter v6 CPI swaps, guardian timelocks, kill-switch, and heir inheritance. Developer-reviewed, not independently audited.
 
 | Item | Value |
 |---|---|
@@ -58,6 +58,7 @@ Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade aut
 | Prior immutable v2.3.1 | [`7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH`](https://explorer.solana.com/address/7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) (71,560 B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`) |
 | npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.9.0`) |
 | Public Verification | [`qubitstead.com/tx-verify`](https://qubitstead.com/tx-verify) · [`qubitstead.com/api/v1/vault-stats`](https://qubitstead.com/api/v1/vault-stats) |
+| Source | the public repo is a reviewed subset of the deployed v3 program; the on-chain ELF (SHA-256 430ef59c…) is the source of truth. |
 
 ### Solana Edgenet V2 — Native ML-DSA-44 Proofs (Zero Ed25519 Signers)
 
@@ -215,7 +216,7 @@ sha256sum onchain.so
 | [`sdk/chain-verify.mjs`](sdk/chain-verify.mjs) | SDK 1.9.0 read-only Solana program and chain verification (developer-reviewed, not independently audited) |
 | [`sdk/webauthn-prf.mjs`](sdk/webauthn-prf.mjs) | SDK 1.9.0 WebAuthn PRF key wrapping (developer-reviewed, not independently audited) |
 | [`sdk/mcp-server.mjs`](sdk/mcp-server.mjs) | SDK 1.9.0 zero-custody MCP server (developer-reviewed, not independently audited) |
-| [`formal-proofs/PolicyVaultV3.lean`](formal-proofs/PolicyVaultV3.lean) | Lean 4 proofs for selected Policy-Vault v3 invariants (developer-reviewed, not independently audited) |
+| [`formal-proofs/PolicyVaultV3.lean`](formal-proofs/PolicyVaultV3.lean) | Lean 4 proofs for selected Policy-Vault v3 invariants, checked against the public subset (developer-reviewed, not independently audited) |
 | [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
 | [`verify.sh`](verify.sh) | One-command verification (optional mainnet and devnet dump parity) |
 | [`CHECKSUMS.sha256`](CHECKSUMS.sha256) | SHA-256 of every tracked file in this repository |
@@ -264,7 +265,7 @@ QubitStead is an experiment. Developer-reviewed, not independently audited.
 
 - **File:** [`formal-proofs/lean4/PolicyVaultV3Invariants.lean`](formal-proofs/lean4/PolicyVaultV3Invariants.lean) (`lakefile.toml`, `lean-toolchain`)
 - **Result:** **8/8 core theorems PASS (`0 sorry`)**, verified with `#print axioms` showing only standard Lean 4 axioms (`propext`, `Classical.choice`, `Quot.sound`).
-- **Scope:** Models the state-machine rules and `0x0f` wire codec invariants of Policy-Vault v3 (spending caps, emergency XMSS-WOTS+ freeze, rent floor & lamport conservation, and `0x0f` codec injectivity). Formal specs model the rules in `lib.rs`, not the compiled sBPF binary or cryptographic signature math — they complement runtime tests and differential fuzzing.
+- **Scope:** Checked against the public subset. Models the state-machine rules and `0x0f` wire codec invariants of Policy-Vault v3 (spending caps, emergency XMSS-WOTS+ freeze, rent floor & lamport conservation, and `0x0f` codec injectivity). Formal specs model the rules in `lib.rs`, not the compiled sBPF binary or cryptographic signature math — they complement runtime tests and differential fuzzing.
 - **Reproduce locally:** `cd formal-proofs/lean4 && lake build`
 
 ## Differential Fuzzing

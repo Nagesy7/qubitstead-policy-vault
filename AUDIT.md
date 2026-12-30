@@ -7,7 +7,7 @@
 
 ## 1. 3-Page Lean 4 Audit Layout (`v4.37.1`)
 
-Inspired by `aeyakovenko/percolator-lean`'s auditor-friendly promise split, Policy-Vault v3's machine-checked state-transition invariants are organized into three concise pages backed by `formal-proofs/PolicyVaultV3.lean`:
+The Lean 4 proofs below are checked against the public subset of the deployed Mainnet v3 program. Inspired by `aeyakovenko/percolator-lean`'s auditor-friendly promise split, Policy-Vault v3's machine-checked state-transition invariants are organized into three concise pages backed by `formal-proofs/PolicyVaultV3.lean`:
 
 | Module | Role | Theorems Checked |
 |---|---|---|

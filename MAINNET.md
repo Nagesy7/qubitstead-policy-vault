@@ -6,6 +6,7 @@
 - **Binary Size:** `93,016` bytes
 - **Binary SHA-256:** `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf`
 - **Status:** Developer-reviewed, not independently audited.
+- **Source:** the public repo is a reviewed subset of the deployed v3 program; the on-chain ELF (SHA-256 430ef59c…) is the source of truth.
 - **Public Verification:** `https://qubitstead.com/tx-verify` · `https://qubitstead.com/api/v1/vault-stats`
 - **npm Package:** `@qubitstead/policy-vault@1.6.0`
 
