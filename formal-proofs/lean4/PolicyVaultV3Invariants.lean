@@ -1,5 +1,5 @@
 /-
-  QubitStead Policy-Vault v3 / v3.1 — Bounded State-Machine & Codec Invariants
+  QubitStead Policy-Vault v3 — Bounded State-Machine & Codec Invariants
   ============================================================================
   Scope: This file formally models and proves the state-machine rules and wire-codec
   invariants of `program/src/lib.rs` — NOT the compiled Rust/sBPF binary or underlying
@@ -8,7 +8,6 @@
     1. XMSS-64 no-reuse & monotonic leaf / kill_epoch progression
     2. 9,000-slot rolling spending-cap conservation & u64 overflow freedom
     3. 0x0f (119 B) canonical init codec injectivity & length rejection
-    4. QubitLaunch (v3.1) lamport conservation & 100% zero-token refund
 -/
 
 namespace QubitStead.PolicyVaultV3
@@ -187,59 +186,15 @@ theorem init_v3_codec_roundtrip (cfg : InitV3Cfg) :
       simp [Array.getElem_extract]
   simp [hsz, h0, hext, cfg.hLen]
 
--- ============================================================================
--- 4. QubitLaunch (v3.1) Lamport Conservation & Zero-Token Full Refund
--- ============================================================================
-
-structure LaunchSettlement where
-  refund : Nat
-  fee : Nat
-  netToPool : Nat
-  deriving DecidableEq, Repr
-
-def settleQubitLaunch (deposit tokensOut feeBps : Nat) : Option LaunchSettlement :=
-  if feeBps ≤ 10000 then
-    if tokensOut == 0 then
-      some { refund := deposit, fee := 0, netToPool := 0 }
-    else
-      let fee := (deposit * feeBps) / 10000
-      some { refund := 0, fee := fee, netToPool := deposit - fee }
-  else
-    none
-
-theorem qubitlaunch_zero_tokens_full_refund (deposit feeBps : Nat) (hbps : feeBps ≤ 10000) :
-    settleQubitLaunch deposit 0 feeBps = some { refund := deposit, fee := 0, netToPool := 0 } := by
-  unfold settleQubitLaunch
-  simp [hbps]
-
-theorem qubitlaunch_lamport_conserved
-    (deposit tokensOut feeBps : Nat) (s : LaunchSettlement)
-    (h : settleQubitLaunch deposit tokensOut feeBps = some s) :
-    s.refund + s.fee + s.netToPool = deposit ∧ s.fee ≤ deposit := by
-  unfold settleQubitLaunch at h
-  split at h
-  · next hbps =>
-    split at h
-    · injection h with hs; subst hs; simp
-    · injection h with hs; subst hs
-      have hfee : (deposit * feeBps) / 10000 ≤ deposit := by
-        have hmul : deposit * feeBps ≤ deposit * 10000 := Nat.mul_le_mul_left deposit hbps
-        exact Nat.div_le_of_le_mul (by simpa [Nat.mul_comm] using hmul)
-      dsimp only
-      omega
-  · contradiction
-
 #print axioms xmss_no_reuse_and_monotonic
 #print axioms spending_cap_conserved
 #print axioms init_v3_codec_roundtrip
 #print axioms init_v3_codec_rejects_bad_len
-#print axioms qubitlaunch_zero_tokens_full_refund
-#print axioms qubitlaunch_lamport_conserved
 
 end QubitStead.PolicyVaultV3
 
 -- ============================================================================
--- 5. Rent-Floor Conservation, Frozen-Vault Zero-Mutation & Codec Injectivity
+-- 4. Rent-Floor Conservation, Frozen-Vault Zero-Mutation & Codec Injectivity
 -- ============================================================================
 
 namespace QubitStead.PolicyVaultV3

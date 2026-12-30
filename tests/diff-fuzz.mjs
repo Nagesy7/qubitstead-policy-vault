@@ -1,5 +1,5 @@
 /**
- * QubitStead Policy-Vault v3/v3.1 — CI-Ready Differential Fuzzing Harness
+ * QubitStead Policy-Vault v3 — CI-Ready Differential Fuzzing Harness
  * Zero network calls, deterministic PRNG seed, runs in < 5 seconds.
  */
 import assert from "node:assert/strict";
@@ -73,7 +73,7 @@ function decodeFalcon0x39Wire(sig) {
   return { ok: true };
 }
 
-// 2. Strict Token-2022 TLV parser (mirrors v3.1 reject_freeze_auth + TLV)
+// 2. Strict Token-2022 TLV parser (mint header and extension checks)
 function parseToken2022MintTlv(data) {
   if (!(data instanceof Uint8Array) || data.length < 82) return { ok: false, reason: "short_mint" };
   const freezeOpt = new DataView(data.buffer, data.byteOffset + 46, 4).getUint32(0, true);
