@@ -57,6 +57,11 @@ import {
   buildVaultRecoveryReceipt,
   verifyVaultRecoveryReceipt,
   buildOfflineDirectRpcCommands,
+  looksLikeSecretValue,
+  simulateV3AgentSpend,
+  buildV3AgentDemoAttempts,
+  parseV3SimSolToLamports,
+  formatV3SimSol,
 } from "../src/freeqdex-core.mjs";
 
 test("Wave 7 FreeQ DEX: strict URL hygiene & secret-key guard fail closed", () => {
@@ -1131,4 +1136,197 @@ test("Wave 7.16 r4: verifyVaultRecoveryReceipt rejects receipts carrying extra s
   const smuggled = await verifyVaultRecoveryReceipt({ ...receipt, programLabel: "ab".repeat(64) });
   assert.equal(smuggled.ok, false);
   assert.match(smuggled.errors[0], /Secret key material detected/);
+});
+
+// ---------------------------------------------------------------------------
+// Wave 7.17 — Local Policy-Vault v3 Rule Simulator (agent spending-limit sandbox)
+// ---------------------------------------------------------------------------
+const V3SIM_A = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const V3SIM_B = "11111111111111111111111111111111";
+const V3SIM_C = "Sysvar1nstructions1111111111111111111111111";
+const v3simPolicy = (o = {}) => ({ perTxCapLamports: 50000000n, maxWinLamports: 100000000n, maxWinOps: 10, allowlist: [V3SIM_A, V3SIM_B], ...o });
+
+test("7.17 sim: demo script gives pass, pass, window-cap reject (ERR_VELOCITY_CAP_EXCEEDED 121)", () => {
+  const p = v3simPolicy();
+  const d = buildV3AgentDemoAttempts(p, [V3SIM_A, V3SIM_B]);
+  assert.equal(d.ok, true);
+  const r = simulateV3AgentSpend(p, d.attempts);
+  assert.equal(r.ok, true);
+  assert.equal(r.label, "Local Policy-Vault v3 Rule Simulator");
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true, false]);
+  const rej = r.results[2];
+  assert.equal(rej.errorName, "ERR_VELOCITY_CAP_EXCEEDED");
+  assert.equal(rej.errorCode, 121);
+  assert.equal(rej.rule, "windowLamports");
+  assert.equal(rej.enforcedBy, "policy-vault-v3");
+  assert.ok(rej.linkRefs.some((l) => l.url === "https://github.com/Nagesy7/qubitstead-policy-vault/blob/9ce998612021c71a9602cec876ca7d483e5df2f3/program/src/lib.rs#L352-L353"));
+  assert.ok(rej.linkRefs.some((l) => l.url.endsWith("formal-proofs/PolicyVaultV3.lean#L71")));
+  assert.equal(r.finalState.winSpentLamports, 100000000n);
+});
+
+test("7.17 sim: per-tx cap reject on attempt 3 when the window cap is far above (ERR_CAP_EXCEEDED 109)", () => {
+  const p = v3simPolicy({ maxWinLamports: 1000000000n });
+  const d = buildV3AgentDemoAttempts(p, [V3SIM_A]);
+  const r = simulateV3AgentSpend(p, d.attempts);
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true, false]);
+  assert.equal(r.results[2].errorName, "ERR_CAP_EXCEEDED");
+  assert.equal(r.results[2].errorCode, 109);
+  assert.equal(r.results[2].rule, "perTxCap");
+  assert.ok(r.results[2].linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L1232-L1235")));
+  // Boundary: exactly the cap passes, cap + 1 fails.
+  const b = simulateV3AgentSpend(p, [{ amountLamports: 50000000n, destination: V3SIM_A }, { amountLamports: 50000001n, destination: V3SIM_A }]);
+  assert.equal(b.results[0].ok, true);
+  assert.equal(b.results[1].errorName, "ERR_CAP_EXCEEDED");
+});
+
+test("7.17 sim: window op-count limit rejects (ERR_VELOCITY_CAP_EXCEEDED 121)", () => {
+  const p = v3simPolicy({ maxWinOps: 2 });
+  const d = buildV3AgentDemoAttempts(p, [V3SIM_A]);
+  const r = simulateV3AgentSpend(p, d.attempts);
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true, false]);
+  assert.equal(r.results[2].rule, "windowOps");
+  assert.equal(r.results[2].errorCode, 121);
+  assert.ok(r.results[2].linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L349-L350")));
+});
+
+test("7.17 sim: window resets after 9,000 slots, like lib.rs", () => {
+  const p = v3simPolicy();
+  const r = simulateV3AgentSpend(p, [
+    { amountLamports: 50000000n, destination: V3SIM_A, slot: 100 },
+    { amountLamports: 50000000n, destination: V3SIM_A, slot: 200 },
+    { amountLamports: 50000000n, destination: V3SIM_A, slot: 9099 },
+    { amountLamports: 50000000n, destination: V3SIM_A, slot: 9101 },
+  ]);
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true, false, true]);
+  assert.equal(r.results[2].rule, "windowLamports");
+});
+
+test("7.17 sim: window limits of 0 are off, matching lib.rs", () => {
+  const p = v3simPolicy({ maxWinLamports: 0n, maxWinOps: 0 });
+  const r = simulateV3AgentSpend(p, Array.from({ length: 5 }, () => ({ amountLamports: 50000000n, destination: V3SIM_A })));
+  assert.ok(r.results.every((x) => x.ok));
+});
+
+test("7.17 sim: freeze (kill switch) rejects every further attempt with ERR_FROZEN 101, before cap checks", () => {
+  const p = v3simPolicy();
+  const d = buildV3AgentDemoAttempts(p, [V3SIM_A]);
+  const r = simulateV3AgentSpend(p, [
+    ...d.attempts,
+    { amountLamports: 1n, destination: V3SIM_A, freezeBefore: true },
+    { amountLamports: 999000000000n, destination: V3SIM_B },
+    { amountLamports: 1n, destination: V3SIM_A },
+  ]);
+  assert.deepEqual(r.results.map((x) => x.ok), [true, true, false, false, false, false]);
+  for (const x of r.results.slice(3)) {
+    assert.equal(x.errorName, "ERR_FROZEN");
+    assert.equal(x.errorCode, 101);
+    assert.ok(x.linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L1215-L1216")));
+    assert.ok(x.linkRefs.some((l) => l.url.endsWith("formal-proofs/PolicyVaultV3.lean#L76")));
+  }
+  const pre = simulateV3AgentSpend(v3simPolicy({ frozen: true }), d.attempts);
+  assert.ok(pre.results.every((x) => x.errorName === "ERR_FROZEN"));
+});
+
+test("7.17 sim: allowlist is agent-side only and never reported as a v3 error", () => {
+  const p = v3simPolicy();
+  const r = simulateV3AgentSpend(p, [{ amountLamports: 1000n, destination: V3SIM_C }]);
+  const x = r.results[0];
+  assert.equal(x.ok, false);
+  assert.equal(x.enforcedBy, "agent-side-only");
+  assert.equal(x.errorName, null);
+  assert.equal(x.errorCode, null);
+  assert.equal(x.agentSideAllowlist, "not-listed");
+  assert.deepEqual(x.linkRefs, []);
+  assert.match(x.reason, /no destination allowlist/);
+  // Agent-side block does not consume window budget.
+  const r2 = simulateV3AgentSpend(p, [{ amountLamports: 1000n, destination: V3SIM_C }, { amountLamports: 50000000n, destination: V3SIM_A }]);
+  assert.equal(r2.results[1].ok, true);
+  assert.equal(r2.finalState.winOps, 1n);
+  // r3: the agent refuses an unlisted destination before submitting, so even a frozen vault shows the agent-side refusal.
+  const r3 = simulateV3AgentSpend(v3simPolicy({ frozen: true }), [{ amountLamports: 1000n, destination: V3SIM_C }]);
+  assert.equal(r3.results[0].enforcedBy, "agent-side-only");
+  assert.equal(r3.results[0].errorName, null);
+});
+
+test("7.17 sim: self-transfer to the vault is ERR_SELF_TRANSFER 122", () => {
+  const r = simulateV3AgentSpend(v3simPolicy({ vaultAddress: V3SIM_B }), [{ amountLamports: 1n, destination: V3SIM_B }]);
+  assert.equal(r.results[0].errorName, "ERR_SELF_TRANSFER");
+  assert.equal(r.results[0].errorCode, 122);
+});
+
+test("7.17 sim: invalid inputs fail closed (negative, NaN, Infinity, floats, junk, overflow)", () => {
+  for (const bad of [-1, -1n, NaN, Infinity, -Infinity, 1.5, "abc", "", "1e9", "0x10", "9".repeat(21), null, {}, []]) {
+    const r = simulateV3AgentSpend(v3simPolicy({ perTxCapLamports: bad }), []);
+    assert.equal(r.ok, false, "policy cap " + String(bad));
+    const a = simulateV3AgentSpend(v3simPolicy(), [{ amountLamports: bad, destination: V3SIM_A }]);
+    if (bad === null) {
+      assert.equal(a.results[0].ok, false);
+    } else {
+      assert.equal(a.results[0].ok, false, "attempt " + String(bad));
+      assert.equal(a.results[0].enforcedBy, "input-check");
+    }
+  }
+  assert.equal(simulateV3AgentSpend(null, []).ok, false);
+  assert.equal(simulateV3AgentSpend(v3simPolicy(), "nope").ok, false);
+  assert.equal(simulateV3AgentSpend(v3simPolicy({ maxWinOps: 2n ** 32n }), []).ok, false);
+  assert.equal(simulateV3AgentSpend(v3simPolicy({ frozen: "yes" }), []).ok, false);
+  const badAttempt = simulateV3AgentSpend(v3simPolicy(), [null]);
+  assert.equal(badAttempt.results[0].ok, false);
+  // A rejected invalid attempt never counts as a spend.
+  const mixed = simulateV3AgentSpend(v3simPolicy(), [{ amountLamports: -5, destination: V3SIM_A }]);
+  assert.equal(mixed.finalState.winOps, 0n);
+});
+
+test("7.17 sim: SOL parsing is exact and rejects signs, exponents and NaN", () => {
+  assert.equal(parseV3SimSolToLamports("0.05").value, 50000000n);
+  assert.equal(parseV3SimSolToLamports("1").value, 1000000000n);
+  assert.equal(parseV3SimSolToLamports("0.000000001").value, 1n);
+  for (const bad of ["-0.1", "NaN", "1e3", "", " ", ".5", "0.0000000001", "Infinity"]) {
+    assert.equal(parseV3SimSolToLamports(bad).ok, false, bad);
+  }
+  assert.equal(formatV3SimSol(50000000n), "0.05");
+  assert.equal(formatV3SimSol(1000000000n), "1");
+});
+
+test("7.17 sim: secret-looking and invalid addresses are rejected", () => {
+  const seed = "abandon ability able about above absent absorb abstract absurd abuse access accident";
+  const keyBytes = "[" + Array.from({ length: 64 }, (_, i) => i).join(",") + "]";
+  const hex128 = "ab".repeat(64);
+  for (const s of [seed, keyBytes, hex128, "my private key"]) {
+    assert.equal(looksLikeSecretValue(s), true, s);
+    assert.equal(simulateV3AgentSpend(v3simPolicy({ allowlist: [s] }), []).ok, false, s);
+    const r = simulateV3AgentSpend(v3simPolicy(), [{ amountLamports: 1n, destination: s }]);
+    assert.equal(r.results[0].ok, false, s);
+    assert.equal(r.results[0].enforcedBy, "input-check");
+    assert.equal(parseV3SimSolToLamports(s).ok, false, s);
+  }
+  assert.equal(isValidSolanaAddress32("not-an-address"), false);
+  assert.equal(simulateV3AgentSpend(v3simPolicy({ allowlist: ["not-an-address"] }), []).ok, false);
+  assert.equal(simulateV3AgentSpend(v3simPolicy({ allowlist: "abc" }), []).ok, false);
+});
+
+test("7.17 sim: deterministic — same inputs give identical results", () => {
+  const p = v3simPolicy();
+  const d = buildV3AgentDemoAttempts(p, [V3SIM_A]);
+  const a = simulateV3AgentSpend(p, d.attempts);
+  const b = simulateV3AgentSpend(p, d.attempts);
+  assert.deepEqual(a, b);
+});
+
+test("Wave 7.17 r3: source links are pinned to a commit and the agent-side allowlist refuses before on-chain checks", async () => {
+  const m = await import("../src/freeqdex-core.mjs");
+  assert.match(m.V3_SIM_SOURCE_COMMIT, /^[0-9a-f]{40}$/);
+  assert.ok(m.V3_SIM_REPO_BLOB.endsWith("/blob/" + m.V3_SIM_SOURCE_COMMIT + "/"));
+  assert.doesNotMatch(m.V3_SIM_REPO_BLOB, /\/blob\/main\//);
+  const listed = "So11111111111111111111111111111111111111112";
+  const unlisted = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const r = m.simulateV3AgentSpend(
+    { perTxCapLamports: "50000000", maxWinLamports: "100000000", maxWinOps: "0", allowlist: [listed], frozen: true },
+    [{ amountLamports: "1000", destination: unlisted }, { amountLamports: "1000", destination: listed }]
+  );
+  assert.equal(r.results[0].rule, "agentAllowlist");
+  assert.equal(r.results[0].enforcedBy, "agent-side-only");
+  assert.equal(r.results[0].errorCode, null);
+  assert.match(r.results[0].reason, /agent refused to submit/);
+  assert.equal(r.results[1].errorName, "ERR_FROZEN");
 });

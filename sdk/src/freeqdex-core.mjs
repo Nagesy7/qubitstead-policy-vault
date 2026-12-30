@@ -2385,3 +2385,349 @@ export function buildOfflineDirectRpcCommands({
     note: "Moving funds out still requires a PQ signature from your offline PQ key. Build that transaction with the @qubitstead/policy-vault/v3 instruction builders and submit it to the same RPC; there is no one-line spend command.",
   };
 }
+
+// ============================================================================
+// Wave 7.17 — Local Policy-Vault v3 Rule Simulator (agent spending-limit sandbox)
+// Pure, deterministic, BigInt lamports, no network, no storage.
+// Mirrors the spend checks of the public Policy-Vault v3 program source
+// (program/src/lib.rs): 0x13 execute batch leaf per-tx cap + batch remaining,
+// Gate 3 velocity circuit-breaker (9,000-slot window), frozen status set by the
+// 0x11 kill switch, and the self-transfer guard. Policy-Vault v3 has NO
+// destination allowlist; the allowlist below is evaluated AGENT-SIDE ONLY and is
+// never reported as a v3 program rejection.
+// This is a browser-side simulation of those rules. It is not on-chain.
+// Developer-reviewed, not independently audited.
+// ============================================================================
+
+export const V3_SIM_LABEL = "Local Policy-Vault v3 Rule Simulator";
+// Pinned to the exact public commit the line numbers were checked against, so links never drift when main moves.
+export const V3_SIM_SOURCE_COMMIT = "9ce998612021c71a9602cec876ca7d483e5df2f3";
+export const V3_SIM_REPO_BLOB = "https://github.com/Nagesy7/qubitstead-policy-vault/blob/" + V3_SIM_SOURCE_COMMIT + "/";
+export const V3_SIM_VELOCITY_WINDOW_SLOTS = 9000n; // lib.rs: pub const VELOCITY_WINDOW_SLOTS: u64 = 9_000;
+export const V3_SIM_U64_MAX = (1n << 64n) - 1n;
+export const V3_SIM_U32_MAX = (1n << 32n) - 1n;
+export const V3_SIM_MAX_ALLOWLIST = 16;
+export const V3_SIM_MAX_ATTEMPTS = 64;
+
+/** Custom error codes exactly as declared in program/src/lib.rs. */
+export const V3_SIM_ERRORS = Object.freeze({
+  ERR_FROZEN: 101,
+  ERR_CAP_EXCEEDED: 109,
+  ERR_VELOCITY_CAP_EXCEEDED: 121,
+  ERR_SELF_TRANSFER: 122,
+});
+
+const V3_SIM_LINKS = Object.freeze({
+  frozen: Object.freeze([
+    Object.freeze({ label: "lib.rs L1215–L1216: frozen vault → ERR_FROZEN (101)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1215-L1216" }),
+    Object.freeze({ label: "lib.rs L984: 0x11 kill switch sets STATUS_FROZEN", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L984" }),
+    Object.freeze({ label: "Lean 4: frozen_vault_blocks_spend", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L76" }),
+    Object.freeze({ label: "Lean 4: never_spend_when_frozen", url: V3_SIM_REPO_BLOB + "formal-proofs/Audit/Never.lean#L24" }),
+  ]),
+  perTxCap: Object.freeze([
+    Object.freeze({ label: "lib.rs L1232–L1235: amount > per_tx_cap → ERR_CAP_EXCEEDED (109)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1232-L1235" }),
+    Object.freeze({ label: "Lean 4: spend_respects_per_tx_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L66" }),
+    Object.freeze({ label: "Lean 4: spending_cap_rejects_over_per_tx_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L286" }),
+  ]),
+  batchRemaining: Object.freeze([
+    Object.freeze({ label: "lib.rs L1233–L1235: amount > batch remaining → ERR_CAP_EXCEEDED (109)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1233-L1235" }),
+  ]),
+  windowLamports: Object.freeze([
+    Object.freeze({ label: "lib.rs L352–L353: window spent + amount > max_win_lamports → ERR_VELOCITY_CAP_EXCEEDED (121)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L352-L353" }),
+    Object.freeze({ label: "Lean 4: spend_respects_window_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L71" }),
+    Object.freeze({ label: "Lean 4: spending_cap_conserved", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L114" }),
+  ]),
+  windowOps: Object.freeze([
+    Object.freeze({ label: "lib.rs L349–L350: window ops + 1 > max_win_ops → ERR_VELOCITY_CAP_EXCEEDED (121)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L349-L350" }),
+    Object.freeze({ label: "Lean 4: spending_cap_conserved", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L114" }),
+  ]),
+  selfTransfer: Object.freeze([
+    Object.freeze({ label: "lib.rs L1179–L1180: destination == vault → ERR_SELF_TRANSFER (122)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1179-L1180" }),
+  ]),
+});
+
+export function v3SimLinksFor(rule) {
+  const l = V3_SIM_LINKS[rule];
+  return l ? l.map((x) => ({ label: x.label, url: x.url })) : [];
+}
+
+function v3SimFail(reason) {
+  return { ok: false, error: reason };
+}
+
+/** Strict lamport parser: BigInt, safe non-negative integer, or decimal digit string. Fails closed otherwise. */
+export function parseV3SimLamports(v, label = "amount") {
+  if (typeof v === "bigint") {
+    if (v < 0n || v > V3_SIM_U64_MAX) return v3SimFail(label + " must be between 0 and 2^64-1 lamports");
+    return { ok: true, value: v };
+  }
+  if (typeof v === "number") {
+    if (!Number.isSafeInteger(v) || v < 0) return v3SimFail(label + " must be a whole, non-negative number of lamports");
+    return { ok: true, value: BigInt(v) };
+  }
+  if (typeof v === "string") {
+    if (looksLikeSecretValue(v)) return v3SimFail(label + " looks like secret key material and was rejected");
+    const t = v.trim();
+    if (!/^[0-9]{1,20}$/.test(t)) return v3SimFail(label + " must be a whole number of lamports");
+    const b = BigInt(t);
+    if (b > V3_SIM_U64_MAX) return v3SimFail(label + " is larger than 2^64-1 lamports");
+    return { ok: true, value: b };
+  }
+  return v3SimFail(label + " is missing or not a number");
+}
+
+/** Parse a SOL amount typed by a user ("0.05") into lamports without floating point. */
+export function parseV3SimSolToLamports(v, label = "amount") {
+  if (typeof v !== "string" && typeof v !== "number" && typeof v !== "bigint") return v3SimFail(label + " is missing");
+  if (typeof v === "bigint") return parseV3SimLamports(v * 1000000000n, label);
+  if (typeof v === "number" && !Number.isFinite(v)) return v3SimFail(label + " must be a finite number");
+  const t = String(v).trim();
+  if (looksLikeSecretValue(t)) return v3SimFail(label + " looks like secret key material and was rejected");
+  const m = /^([0-9]{1,11})(?:\.([0-9]{1,9}))?$/.exec(t);
+  if (!m) return v3SimFail(label + " must be a SOL amount like 0.05 (up to 9 decimals, no minus sign)");
+  const whole = BigInt(m[1]);
+  const frac = BigInt((m[2] || "").padEnd(9, "0") || "0");
+  const lamports = whole * 1000000000n + frac;
+  if (lamports > V3_SIM_U64_MAX) return v3SimFail(label + " is too large");
+  return { ok: true, value: lamports };
+}
+
+export function formatV3SimSol(lamports) {
+  const v = BigInt(lamports);
+  const whole = v / 1000000000n;
+  const frac = (v % 1000000000n).toString().padStart(9, "0").replace(/0+$/, "");
+  return frac ? whole.toString() + "." + frac : whole.toString();
+}
+
+function v3SimCheckAddress(v, label) {
+  if (typeof v !== "string") return v3SimFail(label + " must be a public Solana address");
+  if (looksLikeSecretValue(v)) return v3SimFail(label + " looks like secret key material and was rejected");
+  if (!isValidSolanaAddress32(v)) return v3SimFail(label + " is not a valid 32-byte Solana address");
+  return { ok: true, value: v.trim() };
+}
+
+/**
+ * Validate and normalise a simulator policy. Fails closed on any bad input.
+ * policy = { perTxCapLamports, maxWinLamports, maxWinOps, allowlist?: string[], vaultAddress?: string, frozen?: boolean }
+ * A window limit of 0 means "off", exactly as in lib.rs (a limit is only enforced when > 0;
+ * if both window limits are 0 the velocity check is skipped).
+ */
+export function normalizeV3SimPolicy(policy) {
+  if (!policy || typeof policy !== "object" || Array.isArray(policy)) return v3SimFail("policy must be an object");
+  const perTx = parseV3SimLamports(policy.perTxCapLamports, "per-transaction cap");
+  if (!perTx.ok) return perTx;
+  const winL = parseV3SimLamports(policy.maxWinLamports, "window cap");
+  if (!winL.ok) return winL;
+  const opsRaw = policy.maxWinOps === undefined || policy.maxWinOps === null ? 0 : policy.maxWinOps;
+  const ops = parseV3SimLamports(opsRaw, "window operation limit");
+  if (!ops.ok) return ops;
+  if (ops.value > V3_SIM_U32_MAX) return v3SimFail("window operation limit must fit in 32 bits");
+  let vaultAddress = null;
+  if (policy.vaultAddress !== undefined && policy.vaultAddress !== null && policy.vaultAddress !== "") {
+    const va = v3SimCheckAddress(policy.vaultAddress, "vault address");
+    if (!va.ok) return va;
+    vaultAddress = va.value;
+  }
+  const allowlist = [];
+  if (policy.allowlist !== undefined && policy.allowlist !== null) {
+    if (!Array.isArray(policy.allowlist)) return v3SimFail("allowlist must be a list of public addresses");
+    if (policy.allowlist.length > V3_SIM_MAX_ALLOWLIST) return v3SimFail("allowlist can hold at most " + V3_SIM_MAX_ALLOWLIST + " addresses");
+    for (let i = 0; i < policy.allowlist.length; i++) {
+      const a = v3SimCheckAddress(policy.allowlist[i], "allowlist entry " + (i + 1));
+      if (!a.ok) return a;
+      if (!allowlist.includes(a.value)) allowlist.push(a.value);
+    }
+  }
+  if (policy.frozen !== undefined && typeof policy.frozen !== "boolean") return v3SimFail("frozen must be true or false");
+  let batchRemaining = null;
+  if (policy.batchRemainingLamports !== undefined && policy.batchRemainingLamports !== null) {
+    const br = parseV3SimLamports(policy.batchRemainingLamports, "batch remaining");
+    if (!br.ok) return br;
+    batchRemaining = br.value;
+  }
+  return {
+    ok: true,
+    policy: {
+      perTxCapLamports: perTx.value,
+      maxWinLamports: winL.value,
+      maxWinOps: ops.value,
+      allowlist,
+      vaultAddress,
+      frozen: policy.frozen === true,
+      batchRemainingLamports: batchRemaining,
+    },
+  };
+}
+
+function v3SimReject(base, rule, name, reason, enforcedBy) {
+  return {
+    ...base,
+    ok: false,
+    rule,
+    errorName: name,
+    errorCode: name && V3_SIM_ERRORS[name] !== undefined ? V3_SIM_ERRORS[name] : null,
+    reason,
+    enforcedBy,
+    linkRefs: enforcedBy === "policy-vault-v3" ? v3SimLinksFor(rule) : [],
+  };
+}
+
+/**
+ * Simulate an AI agent making a sequence of spends against Policy-Vault v3 rules.
+ * attempts: [{ amountLamports, destination, slot?, freezeBefore?: boolean }]
+ * Returns { ok, label, error?, policy?, results: [...], finalState }.
+ * Each result: { index, amountLamports, destination, slot, ok, rule, errorName, errorCode, reason,
+ *                enforcedBy: "policy-vault-v3" | "agent-side-only" | "input-check" | null,
+ *                agentSideAllowlist: "allowed" | "not-listed" | "not-configured",
+ *                linkRefs, windowSpentAfter, windowOpsAfter, frozen }
+ */
+export function simulateV3AgentSpend(policy, attempts) {
+  const np = normalizeV3SimPolicy(policy);
+  if (!np.ok) return { ok: false, label: V3_SIM_LABEL, error: np.error, results: [] };
+  const p = np.policy;
+  if (!Array.isArray(attempts)) return { ok: false, label: V3_SIM_LABEL, error: "attempts must be a list", results: [] };
+  if (attempts.length > V3_SIM_MAX_ATTEMPTS) return { ok: false, label: V3_SIM_LABEL, error: "too many attempts", results: [] };
+
+  let frozen = p.frozen;
+  let winStart = 0n;
+  let winOps = 0n;
+  let winSpent = 0n;
+  let batchRem = p.batchRemainingLamports;
+  const results = [];
+
+  for (let i = 0; i < attempts.length; i++) {
+    const a = attempts[i];
+    const base = { index: i + 1, amountLamports: null, destination: null, slot: null, frozenBefore: frozen };
+    if (!a || typeof a !== "object" || Array.isArray(a)) {
+      results.push(v3SimReject(base, "invalidInput", null, "attempt " + (i + 1) + " is not an object", "input-check"));
+      continue;
+    }
+    if (a.freezeBefore === true) frozen = true;
+    const amt = parseV3SimLamports(a.amountLamports, "attempt " + (i + 1) + " amount");
+    const slotP = parseV3SimLamports(a.slot === undefined || a.slot === null ? 1 : a.slot, "attempt " + (i + 1) + " slot");
+    let dest = null;
+    let destErr = null;
+    if (a.destination !== undefined && a.destination !== null && a.destination !== "") {
+      const d = v3SimCheckAddress(a.destination, "attempt " + (i + 1) + " destination");
+      if (d.ok) dest = d.value; else destErr = d.error;
+    }
+    base.amountLamports = amt.ok ? amt.value : null;
+    base.destination = dest;
+    base.slot = slotP.ok ? slotP.value : null;
+    base.frozenBefore = frozen;
+    const listed = p.allowlist.length === 0 ? "not-configured" : (dest && p.allowlist.includes(dest) ? "allowed" : "not-listed");
+    base.agentSideAllowlist = listed;
+
+    if (!amt.ok || !slotP.ok || destErr) {
+      results.push(v3SimReject(base, "invalidInput", null, !amt.ok ? amt.error : (!slotP.ok ? slotP.error : destErr), "input-check"));
+      continue;
+    }
+    const amount = amt.value;
+    const slot = slotP.value;
+
+    // Agent-side only allowlist: the agent's own code refuses BEFORE it would ever submit a transaction,
+    // so it runs ahead of every on-chain check (an unlisted destination never reaches the program).
+    if (listed === "not-listed") {
+      results.push(v3SimReject(base, "agentAllowlist", null, "The agent refused to submit: this destination is not on its allowlist. This check lives only in the agent's own code. Policy-Vault v3 has no destination allowlist, so the program itself would not reject this payment for its destination.", "agent-side-only"));
+      continue;
+    }
+
+    // 0x13 order: self-transfer guard, then frozen status, then caps, then velocity.
+    if (p.vaultAddress && dest && dest === p.vaultAddress) {
+      results.push(v3SimReject(base, "selfTransfer", "ERR_SELF_TRANSFER", "The destination is the vault itself.", "policy-vault-v3"));
+      continue;
+    }
+    if (frozen) {
+      results.push(v3SimReject(base, "frozen", "ERR_FROZEN", "The vault is frozen by the kill switch, so every spend is rejected.", "policy-vault-v3"));
+      continue;
+    }
+    if (amount > p.perTxCapLamports) {
+      results.push(v3SimReject(base, "perTxCap", "ERR_CAP_EXCEEDED", "Amount " + formatV3SimSol(amount) + " SOL is above the per-transaction cap of " + formatV3SimSol(p.perTxCapLamports) + " SOL.", "policy-vault-v3"));
+      continue;
+    }
+    if (batchRem !== null && amount > batchRem) {
+      results.push(v3SimReject(base, "batchRemaining", "ERR_CAP_EXCEEDED", "Amount is above what remains of the sealed batch cap.", "policy-vault-v3"));
+      continue;
+    }
+
+    // Gate 3 velocity circuit-breaker (lib.rs check_and_update_velocity).
+    let nStart = winStart, nOps = winOps, nSpent = winSpent;
+    if (!(p.maxWinOps === 0n && p.maxWinLamports === 0n)) {
+      if (winStart === 0n || slot >= winStart + V3_SIM_VELOCITY_WINDOW_SLOTS) {
+        nStart = slot; nOps = 0n; nSpent = 0n;
+      }
+      const nextOps = nOps + 1n;
+      const nextSpent = nSpent + amount;
+      if (nextOps > V3_SIM_U32_MAX || nextSpent > V3_SIM_U64_MAX) {
+        results.push(v3SimReject(base, "windowOverflow", "ERR_VELOCITY_CAP_EXCEEDED", "Window counter overflow.", "policy-vault-v3"));
+        continue;
+      }
+      if (p.maxWinOps > 0n && nextOps > p.maxWinOps) {
+        results.push(v3SimReject(base, "windowOps", "ERR_VELOCITY_CAP_EXCEEDED", "This would be spend number " + nextOps.toString() + " in the current ~1 hour window, above the limit of " + p.maxWinOps.toString() + ".", "policy-vault-v3"));
+        continue;
+      }
+      if (p.maxWinLamports > 0n && nextSpent > p.maxWinLamports) {
+        results.push(v3SimReject(base, "windowLamports", "ERR_VELOCITY_CAP_EXCEEDED", "Window spending would reach " + formatV3SimSol(nextSpent) + " SOL, above the window cap of " + formatV3SimSol(p.maxWinLamports) + " SOL.", "policy-vault-v3"));
+        continue;
+      }
+      nOps = nextOps; nSpent = nextSpent;
+      winStart = nStart; winOps = nOps; winSpent = nSpent;
+    }
+    if (batchRem !== null) batchRem -= amount;
+    results.push({
+      ...base,
+      ok: true,
+      rule: null,
+      errorName: null,
+      errorCode: null,
+      reason: "Within the per-transaction cap and the window limits.",
+      enforcedBy: null,
+      linkRefs: [],
+      windowSpentAfter: winSpent,
+      windowOpsAfter: winOps,
+      frozen,
+    });
+  }
+  for (const r of results) {
+    if (r.windowSpentAfter === undefined) { r.windowSpentAfter = winSpent; r.windowOpsAfter = winOps; }
+    if (r.frozen === undefined) r.frozen = frozen;
+  }
+  return {
+    ok: true,
+    label: V3_SIM_LABEL,
+    policy: p,
+    results,
+    finalState: { frozen, winStartSlot: winStart, winOps, winSpentLamports: winSpent },
+  };
+}
+
+/**
+ * Build the demo agent script for the sandbox: purchases sized from the policy so that,
+ * with the default limits, attempts 1 and 2 pass and attempt 3 is rejected by a v3 rule.
+ * Returns { attempts, plannedRejectRule } — plannedRejectRule is informational only.
+ */
+export function buildV3AgentDemoAttempts(policy, destinations) {
+  const np = normalizeV3SimPolicy(policy);
+  if (!np.ok) return { ok: false, error: np.error, attempts: [] };
+  const p = np.policy;
+  const dests = Array.isArray(destinations) && destinations.length ? destinations : p.allowlist;
+  const pick = (i) => (dests.length ? dests[i % dests.length] : undefined);
+  const P = p.perTxCapLamports;
+  const W = p.maxWinLamports;
+  // Prefer a window-cap rejection on attempt 3: two purchases of floor(W/2) fit, three do not.
+  let amount = P / 2n;
+  let rule = "perTxCap";
+  if (W > 0n) {
+    const half = W / 2n;
+    const cand = P > 0n ? (half < P ? half : P) : half;
+    if (cand > 0n && 2n * cand <= W && 3n * cand > W && (p.maxWinOps === 0n || p.maxWinOps >= 3n)) {
+      amount = cand;
+      rule = "windowLamports";
+    }
+  }
+  if (amount === 0n) amount = 1n;
+  if (p.maxWinOps === 2n && (P === 0n || amount <= P)) rule = "windowOps";
+  const attempts = [0, 1, 2].map((i) => ({ amountLamports: amount, destination: pick(i), slot: 1 }));
+  if (rule === "perTxCap" && P < V3_SIM_U64_MAX) attempts[2] = { amountLamports: P + 1n, destination: pick(2), slot: 0 };
+  return { ok: true, attempts, plannedRejectRule: rule, purchaseLamports: amount };
+}
