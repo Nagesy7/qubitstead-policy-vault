@@ -263,7 +263,10 @@ export declare function findV3VaultAuthPda(vault: string | Uint8Array, programId
 
 export declare function buildV3JupiterSwapIx(a: any): { programId: string; keys: { pubkey: string; isSigner: boolean; isWritable: boolean }[]; data: Uint8Array };
 export declare function assertV3ActiveVerifierId(value: number, label?: string): number;
+/** Only 2 (XMSS-WOTS+) is usable on deployed v3. */
 export declare const V3_ACTIVE_VERIFIER_IDS: readonly number[];
+export declare const V3_DEFAULT_VERIFIER_ID: 2;
+export type { V3XmssTargetOptions } from "./v3.mjs";
 
 export {
   DEVNET_V3_PROGRAM_ID,

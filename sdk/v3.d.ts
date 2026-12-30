@@ -1,3 +1,13 @@
+/** Target selection for builders that take xmssSignature. Default is deployed v3 (salted 768 bytes). */
+export interface V3XmssTargetOptions {
+    /** Base58 or 32 bytes. v2.3.1 (7VJJ...) and Devnet v2.2 (E7u4...) select 752 bytes. Pass it to *Data() builders too. */
+    programId?: string | Uint8Array;
+    /** SHA-256 of the deployed ELF. Must agree with a known programId; selects the format for a custom programId. */
+    elfSha256?: string;
+    /** Select the legacy unsalted 752-byte layout. Refused for a known v3 program or ELF. */
+    legacyUnsalted752?: boolean;
+    [key: string]: any;
+}
 /** Canonical tombstone PDA: ["QSTOMB22", vault] (lib.rs ix_init_v22 / OFF_TOMB_ADDR). */
 export function findV3TombstonePda(vault: any, programId?: string): {
     pda: Uint8Array;
@@ -10,32 +20,43 @@ export function findV3VaultAuthPda(vault: any, programId?: string): {
     pdaB58: string;
     bump: number;
 };
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and is the default. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
 export function buildV3InitData(a: any): Uint8Array;
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and is the default. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
 export function buildV3InitIx(a: any): {
     programId: string;
     keys: any;
     data: any;
 };
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and must be passed explicitly. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
 export function buildV3ProposeRotationData(a: any): Uint8Array;
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and must be passed explicitly. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
 export function buildV3ProposeRotationIx(a: any): {
     programId: string;
     keys: any;
     data: any;
 };
-export function buildV3ExecuteRotationData(): Uint8Array;
+/** Optional pendingVerifierId is checked and must be 2. */
+export function buildV3ExecuteRotationData(a?: { pendingVerifierId?: number }): Uint8Array;
 export function buildV3ExecuteRotationIx(a: any): {
     programId: string;
     keys: any;
     data: any;
 };
-export function buildV3KillSwitchData(a: any): Uint8Array;
-export function buildV3KillSwitchIx(a: any): {
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3KillSwitchData(a: V3XmssTargetOptions): Uint8Array;
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3KillSwitchIx(a: V3XmssTargetOptions): {
     programId: string;
     keys: any;
     data: any;
 };
-export function buildV3UnfreezeRecoverData(a: any): Uint8Array;
-export function buildV3UnfreezeRecoverIx(a: any): {
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and must be passed explicitly. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
+export function buildV3UnfreezeRecoverData(a: V3XmssTargetOptions): Uint8Array;
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+/** Only verifier id 2 (XMSS-WOTS+) is accepted and must be passed explicitly. Falcon-512 (0) and ML-DSA-44 (1) are rejected. */
+export function buildV3UnfreezeRecoverIx(a: V3XmssTargetOptions): {
     programId: string;
     keys: any;
     data: any;
@@ -58,8 +79,10 @@ export function buildV3InitTombstoneIx(a: any): {
     keys: any;
     data: any;
 };
-export function buildV3RedeemHeistVoucherData(a: any): Uint8Array;
-export function buildV3RedeemHeistVoucherIx(a: any): {
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3RedeemHeistVoucherData(a: V3XmssTargetOptions): Uint8Array;
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3RedeemHeistVoucherIx(a: V3XmssTargetOptions): {
     programId: string;
     keys: any;
     data: any;
@@ -70,7 +93,9 @@ export function buildV3StakeActionIx(a: any): {
     keys: any;
     data: any;
 };
+/** Heir config accepts only XMSS-WOTS+ (2) and requires allowStatefulHeir: true. */
 export function buildV3ConfigHeirOrHeartbeatData(a: any): Uint8Array;
+/** Heir config accepts only XMSS-WOTS+ (2) and requires allowStatefulHeir: true. */
 export function buildV3ConfigHeirOrHeartbeatIx(a: any): {
     programId: string;
     keys: any;
@@ -104,12 +129,16 @@ export function buildV3JupiterSwapIx(a: any): {
     }[];
     data: Uint8Array;
 };
+/** Throws unless value is 2 (XMSS-WOTS+), the only verifier usable on deployed v3. */
 export function assertV3ActiveVerifierId(value: number, label?: string): number;
 export const V3_ACTIVE_VERIFIER_IDS: readonly number[];
+export const V3_DEFAULT_VERIFIER_ID: 2;
 export const V3_JUPITER_V6_PROGRAM_ID: "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 export const V3_MAX_JUPITER_REMAINING_ACCOUNTS: 32;
-export function buildV3TokenVoucherClaimData(a: any): Uint8Array;
-export function buildV3TokenVoucherClaimIx(a: any): {
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3TokenVoucherClaimData(a: V3XmssTargetOptions): Uint8Array;
+/** xmssSignature is 768 bytes for v3. For 752-byte v2.3.1 / Devnet v2.2, pass programId or legacyUnsalted752: true. */
+export function buildV3TokenVoucherClaimIx(a: V3XmssTargetOptions): {
     programId: string;
     keys: any;
     data: any;

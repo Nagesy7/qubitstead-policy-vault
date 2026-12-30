@@ -95,15 +95,15 @@ test("v3 PDA seeds match lib.rs and solana CLI", () => {
 const le64 = (b, o) => new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o, true);
 
 test("v3 instruction data layouts", () => {
-  const init = v3.buildV3InitData({ primaryVerifierId: 0, primaryPkHash: H32, killRoot: "22".repeat(32), voucherRoot: "33".repeat(32), perTxCap: 5n, maxWinOps: 2, maxWinLamports: 9n });
+  const init = v3.buildV3InitData({ primaryVerifierId: 2, primaryPkHash: H32, killRoot: "22".repeat(32), voucherRoot: "33".repeat(32), perTxCap: 5n, maxWinOps: 2, maxWinLamports: 9n });
   assert.equal(init.length, 1 + 118);
   assert.equal(init[0], 0x0f);
   assert.equal(init[2], 2);
 
-  const rot = v3.buildV3ProposeRotationData({ newVerifierId: 1, newPkHash: H32, expectedNonce: 7n, signature: SIG });
+  const rot = v3.buildV3ProposeRotationData({ newVerifierId: 2, newPkHash: H32, expectedNonce: 7n, signature: SIG });
   assert.equal(rot[0], 0x10);
   assert.equal(rot.length, 1 + 41 + SIG.length);
-  assert.equal(rot[1], 1);
+  assert.equal(rot[1], 2);
   assert.equal(le64(rot, 1 + 33), 7n);
 
   assert.deepEqual([...v3.buildV3ExecuteRotationData()], [0x14]);
@@ -113,7 +113,7 @@ test("v3 instruction data layouts", () => {
   assert.equal(kill.length, 1 + 777);
   assert.equal(kill[0], 0x11);
 
-  const unf = v3.buildV3UnfreezeRecoverData({ leafIndex: 5, expectedEpoch: 1n, newPrimaryVerifierId: 0, newPrimaryPkHash: H32, xmssSignature: XMSS });
+  const unf = v3.buildV3UnfreezeRecoverData({ leafIndex: 5, expectedEpoch: 1n, newPrimaryVerifierId: 2, newPrimaryPkHash: H32, xmssSignature: XMSS });
   assert.equal(unf.length, 1 + 810);
   assert.equal(unf[0], 0x17);
 
@@ -137,7 +137,7 @@ test("v3 instruction data layouts", () => {
   assert.equal(stake.length, 1 + 17 + SIG.length);
   assert.throws(() => v3.buildV3StakeActionData({ subOp: 4, expectedNonce: 1n }), /subOp/);
 
-  const heir = v3.buildV3ConfigHeirOrHeartbeatData({ setConfig: 1, heirVerifierId: 0, heirPqRoot: H32, heirKillRoot: H32, inactivitySecs: 2592000, timelockSecs: 2592000, expectedNonce: 1n, signature: SIG });
+  const heir = v3.buildV3ConfigHeirOrHeartbeatData({ setConfig: 1, heirVerifierId: 2, allowStatefulHeir: true, heirPqRoot: H32, heirKillRoot: H32, inactivitySecs: 2592000, timelockSecs: 2592000, expectedNonce: 1n, signature: SIG });
   assert.equal(heir[0], 0x19);
   assert.equal(heir.length, 1 + 90 + SIG.length);
 
@@ -216,22 +216,21 @@ test("r2: stateful XMSS-WOTS+ heir (verifier id 2) is rejected unless explicitly
   const ok = v3.buildV3ConfigHeirOrHeartbeatData({ ...args, heirVerifierId: 2, allowUnsafeStatefulHeir: true });
   assert.equal(ok[0], 0x19);
   assert.equal(ok[2], 2);
-  const falcon = v3.buildV3ConfigHeirOrHeartbeatData({ ...args, heirVerifierId: 0 });
-  assert.equal(falcon[2], 0);
-  const mldsa = v3.buildV3ConfigHeirOrHeartbeatData({ ...args, heirVerifierId: 1 });
-  assert.equal(mldsa[2], 1);
-  const dflt = v3.buildV3ConfigHeirOrHeartbeatData(args);
-  assert.equal(dflt[2], 0);
+  assert.throws(() => v3.buildV3ConfigHeirOrHeartbeatData({ ...args, heirVerifierId: 0 }), /not usable/);
+  assert.throws(() => v3.buildV3ConfigHeirOrHeartbeatData({ ...args, heirVerifierId: 1 }), /not usable/);
+  assert.throws(() => v3.buildV3ConfigHeirOrHeartbeatData(args), /stateful/i);
+  const dflt = v3.buildV3ConfigHeirOrHeartbeatData({ ...args, allowStatefulHeir: true });
+  assert.equal(dflt[2], 2);
 });
 
 test("r2: verifier ids outside active on-chain ids fail closed on 0x0f/0x10/0x17/0x19", () => {
-  for (const bad of [3, 4, 5, 255, -1]) {
+  for (const bad of [0, 1, 3, 4, 5, 255, -1]) {
     assert.throws(() => v3.buildV3InitData({ primaryVerifierId: bad, primaryPkHash: H32, killRoot: "22".repeat(32), voucherRoot: "33".repeat(32), perTxCap: 5n, maxWinOps: 2, maxWinLamports: 9n }), /verifier/i, "init " + bad);
     assert.throws(() => v3.buildV3ProposeRotationData({ newVerifierId: bad, newPkHash: H32, expectedNonce: 1n, signature: SIG }), /verifier/i, "rotate " + bad);
     assert.throws(() => v3.buildV3UnfreezeRecoverData({ leafIndex: 0, expectedEpoch: 0, newPrimaryVerifierId: bad, newPrimaryPkHash: H32, xmssSignature: XMSS }), /verifier/i, "unfreeze " + bad);
     assert.throws(() => v3.buildV3ConfigHeirOrHeartbeatData({ setConfig: 1, heirVerifierId: bad, heirPqRoot: H32, heirKillRoot: H32, inactivitySecs: 2592000, timelockSecs: 2592000, expectedNonce: 1n }), /./, "heir " + bad);
   }
-  for (const good of [0, 1]) {
+  for (const good of [2]) {
     assert.equal(v3.buildV3InitData({ primaryVerifierId: good, primaryPkHash: H32, killRoot: "22".repeat(32), voucherRoot: "33".repeat(32), perTxCap: 5n, maxWinOps: 2, maxWinLamports: 9n })[1], good);
   }
 });

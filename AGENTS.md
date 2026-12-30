@@ -35,7 +35,7 @@ node scripts/pq-deploy-manifest.mjs --self-test
 
 ## High-Value Attack Surfaces to Red-Team
 
-1. **On-chain PQ signature verification & replay resistance:** Falcon-512 / XMSS-64 (`WOTS+`) leaf monotonicity, canonical tombstone PDA (`["QSTOMB22", vault]`), and nonce binding across all opcodes (`0x0f`–`0x21`).
+1. **On-chain PQ signature verification & replay resistance:** XMSS-64 (`WOTS+`) leaf monotonicity, canonical tombstone PDA (`["QSTOMB22", vault]`), and nonce binding across all opcodes (`0x0f`–`0x21`).
 2. **CPI & account-substitution guards (`0x1d` Jupiter v6 swap, `0x18` Stake, `0x1e` Token-2022):** `validate_mint_safe` (`TransferHook` / `PermanentDelegate` rejection), ATA ownership checks, slippage/fee-bps math, and native SOL drain prevention.
 3. **Recovery & guardian state transitions (`0x19`–`0x21`):** Two-step heir inactivity/timelock recovery, heartbeat veto, large-withdrawal timelock queue, and cancel-only guardian freeze precedence.
 4. **Offline browser & CLI cryptography:** Domain separation (`QBTSTD:LOOP-RECEIPT:v1`, `QBTSTD:AGENT-MSG:v1`, `QBTSTD:ELF-MANIFEST:v1`), strict pubkey SHA-256 pinning, and replay-nonce/cluster enforcement.

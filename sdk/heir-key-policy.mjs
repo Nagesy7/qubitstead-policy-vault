@@ -1,7 +1,8 @@
-// QubitStead Policy-Vault v3 — heir key policy (SDK 1.6.2)
-// Defaults heir keys to stateless post-quantum schemes (Falcon-512, ML-DSA-44)
-// and guards against stateful XMSS-WOTS+ heir keys. Dispatch stays
-// algorithm-agnostic through pq-verifier-registry.mjs verifier IDs.
+// QubitStead Policy-Vault v3 — heir key policy (SDK 1.10.1)
+// Only XMSS-WOTS+ (verifier id 2) is usable on deployed Policy-Vault v3.
+// Falcon-512 (0) and ML-DSA-44 (1) are refused because their external verifiers
+// are not available to the deployed program. The stateful opt-in is kept.
+// Dispatch stays algorithm-agnostic through pq-verifier-registry.mjs verifier IDs.
 // Status: Developer-reviewed, not independently audited.
 
 import { getScheme, PQ_SCHEMES } from "./pq-verifier-registry.mjs";
@@ -9,10 +10,14 @@ import { sha256Bytes, decodeBase58, utf8, concatBytes, toHex } from "./bytes.mjs
 
 export const IX_CONFIG_HEIR_OR_HEARTBEAT = 0x19;
 export const HEARTBEAT_DOMAIN = "QBTSTD:HEARTBEAT:v23";
-export const DEFAULT_HEIR_SCHEME = "falcon-512";
-export const STATELESS_HEIR_SCHEMES = Object.freeze(["falcon-512", "ml-dsa-44"]);
-// Deployed v3 accepts verifier ids 0..2 for heir config (vid 3 is reserved / fail-closed).
-export const V3_ACTIVE_HEIR_VERIFIER_IDS = Object.freeze([0, 1, 2]);
+export const DEFAULT_HEIR_SCHEME = "xmss-wots-sha256";
+/** Stateless heir schemes usable on deployed v3. Empty since SDK 1.10.1; kept for API compatibility. */
+export const STATELESS_HEIR_SCHEMES = Object.freeze([]);
+// Deployed v3 stores verifier ids 0..2, but only 2 (XMSS-WOTS+) can actually be verified.
+export const V3_ACTIVE_HEIR_VERIFIER_IDS = Object.freeze([2]);
+const UNAVAILABLE_HEIR_VERIFIER_IDS = Object.freeze([0, 1]);
+const UNAVAILABLE_HEIR_REASON =
+  "Falcon-512 and ML-DSA-44 signatures cannot be verified by deployed Policy-Vault v3, so an heir using one cannot claim. Use XMSS-WOTS+ (verifier id 2).";
 export const MIN_HEIR_WINDOW_SECS = 2_592_000n;
 export const MAX_HEIR_WINDOW_SECS = 31_536_000n;
 export const MIN_HEIR_TIMELOCK_SECS = 2_592_000n;
@@ -20,7 +25,7 @@ export const MAX_HEIR_TIMELOCK_SECS = 7_776_000n;
 export const POLICY_VAULT_V3_MAINNET_PROGRAM_ID = "G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa";
 
 export const STATEFUL_HEIR_WARNING =
-  "Stateful XMSS-WOTS+ heir key: every one-time leaf must sign at most once. Repeated heir-claim initiate/veto cycles or leaves already spent by the primary authority can reuse a leaf and weaken the signature. Prefer a stateless heir key (Falcon-512 or ML-DSA-44).";
+  "Stateful XMSS-WOTS+ heir key: every one-time leaf must sign at most once. Repeated heir-claim initiate/veto cycles or leaves already spent by the primary authority can reuse a leaf and weaken the signature. Switching from heir A to B and back to A resets A's on-chain leaf counter. Use a dedicated heir tree, never reinstall an earlier one, and track every spent leaf durably.";
 
 export class HeirKeyPolicyError extends Error {
   constructor(message, code) {
@@ -35,9 +40,9 @@ function isStateful(scheme) {
 }
 
 /**
- * Resolve the heir verifier. With no scheme, defaults to Falcon-512 (stateless).
- * Stateful XMSS-WOTS+ is rejected unless allowStatefulHeir === true, and even
- * then a warning is returned. Schemes not active on deployed v3 fail closed.
+ * Resolve the heir verifier. With no scheme, defaults to XMSS-WOTS+.
+ * Stateful XMSS-WOTS+ still requires allowStatefulHeir === true, and even
+ * then a warning is returned. Schemes not usable on deployed v3 fail closed.
  */
 export function resolveHeirScheme(scheme, opts = {}) {
   const requested = scheme === undefined || scheme === null || scheme === "" ? DEFAULT_HEIR_SCHEME : scheme;
@@ -46,9 +51,12 @@ export function resolveHeirScheme(scheme, opts = {}) {
   if (!meta.pqSafe || meta.deprecated) {
     throw new HeirKeyPolicyError(`Heir scheme ${meta.algId} is not an active post-quantum scheme`, "NOT_PQ");
   }
+  if (UNAVAILABLE_HEIR_VERIFIER_IDS.includes(meta.verifierId)) {
+    throw new HeirKeyPolicyError(`Heir scheme ${meta.algId} (verifier_id ${meta.verifierId}) is not usable. ${UNAVAILABLE_HEIR_REASON}`, "VERIFIER_NOT_ACTIVE_ON_V3");
+  }
   if (!V3_ACTIVE_HEIR_VERIFIER_IDS.includes(meta.verifierId)) {
     throw new HeirKeyPolicyError(
-      `Heir scheme ${meta.algId} (verifier_id ${meta.verifierId}) is not active on deployed Policy-Vault v3; use Falcon-512 or ML-DSA-44`,
+      `Heir scheme ${meta.algId} (verifier_id ${meta.verifierId}) is not active on deployed Policy-Vault v3; use XMSS-WOTS+ (verifier id 2)`,
       "VERIFIER_NOT_ACTIVE_ON_V3",
     );
   }
@@ -83,7 +91,7 @@ export function inspectHeirVerifierId(verifierId) {
     verifierId: meta.verifierId,
     stateful,
     recommended: STATELESS_HEIR_SCHEMES.includes(meta.algId),
-    warnings: stateful ? [STATEFUL_HEIR_WARNING] : [],
+    warnings: stateful ? [STATEFUL_HEIR_WARNING] : UNAVAILABLE_HEIR_VERIFIER_IDS.includes(meta.verifierId) ? [UNAVAILABLE_HEIR_REASON] : [],
   };
 }
 
@@ -129,6 +137,9 @@ function le(v, n) {
  *         || heir_pq_root || heir_kill_root || inactivity_secs || timelock_secs)
  */
 export function buildHeirConfig(args = {}) {
+  if (args.heirScheme != null && args.heirVerifierId != null && getScheme(args.heirScheme)?.verifierId !== getScheme(args.heirVerifierId)?.verifierId) {
+    throw new HeirKeyPolicyError("heirScheme and heirVerifierId disagree", "SCHEME_MISMATCH");
+  }
   const heir = resolveHeirScheme(args.heirScheme ?? args.heirVerifierId, { allowStatefulHeir: args.allowStatefulHeir });
   const programId = key32(args.programId ?? POLICY_VAULT_V3_MAINNET_PROGRAM_ID, "programId");
   const vault = key32(args.vault, "vault");

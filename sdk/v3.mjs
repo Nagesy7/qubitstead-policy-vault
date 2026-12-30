@@ -82,23 +82,30 @@ export {
   createNodeFileLeafStore,
   preflightV3XmssSpend,
 } from "./src/v3-xmss.mjs";
-import { v3XmssFormatForProgram, v3XmssSigLenForFormat } from "./src/v3-xmss.mjs";
+import { v3XmssFormatForProgram, v3XmssSigLenForFormat, V3_XMSS_SALTED_768_PROGRAMS, V3_XMSS_LEGACY_752_PROGRAMS } from "./src/v3-xmss.mjs";
 export const V3_VAULT_STATE_LEN = 480;
 export const V3_TOMBSTONE_STATE_LEN = 80;
 
-// On-chain active verifier IDs (program/src/lib.rs validate_active_verifier_id):
-// 0 = Falcon-512, 1 = ML-DSA-44, 2 = XMSS-WOTS+. 3 (SIMD-0759 native) is reserved/fail-closed.
-export const V3_ACTIVE_VERIFIER_IDS = Object.freeze([0, 1, 2]);
+// Usable verifier IDs on deployed v3. The program stores 0..2, but only 2 (XMSS-WOTS+)
+// can be verified: the external Falcon-512 (0) and ML-DSA-44 (1) verifiers are unavailable.
+export const V3_ACTIVE_VERIFIER_IDS = Object.freeze([2]);
+export const V3_DEFAULT_VERIFIER_ID = 2;
 export const V3_JUPITER_V6_PROGRAM_ID = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 export const V3_MAX_JUPITER_REMAINING_ACCOUNTS = 32;
-/** Fail-closed: verifier id must name a PQ scheme in pq-verifier-registry.mjs that is active on deployed v3. */
+/** Fail-closed: verifier id must name a PQ scheme usable on deployed v3 (only 2 = XMSS-WOTS+). */
 export function assertV3ActiveVerifierId(value, label = "verifierId") {
-  const v = Number(value);
+  const v = typeof value === "number" || (typeof value === "string" && /^[0-9]+$/.test(value)) ? Number(value) : NaN;
+  if (v === 0 || v === 1) {
+    throw new Error(label + " " + v + " (" + (v === 0 ? "Falcon-512" : "ML-DSA-44") + ") is not usable on deployed Policy-Vault v3: its external verifier is unavailable, so the key cannot sign. Use 2 (XMSS-WOTS+).");
+  }
   const scheme = Number.isInteger(v) ? getScheme(v) : null;
   if (!scheme || !scheme.pqSafe || scheme.deprecated || !V3_ACTIVE_VERIFIER_IDS.includes(v)) {
-    throw new Error(label + " must be an active Policy-Vault v3 verifier id (0 = Falcon-512, 1 = ML-DSA-44, 2 = XMSS-WOTS+)");
+    throw new Error(label + " must be an active Policy-Vault v3 verifier id (2 = XMSS-WOTS+)");
   }
   return v;
+}
+function verifierOrDefault(value, label) {
+  return assertV3ActiveVerifierId(value === undefined ? V3_DEFAULT_VERIFIER_ID : value, label);
 }
 
 function key32(value, label) {
@@ -179,11 +186,11 @@ export function findV3VaultAuthPda(vault, programId = MAINNET_V3_PROGRAM_ID) {
 // Data: primary_vid(1) | kill_vid(1) | primary_pkh(32) | kill_root(32) | voucher_root(32) | per_tx_cap(8) | max_win_ops(4) | max_win_lamports(8) = 118 B
 export function buildV3InitData(a) {
   a = opt(a);
-  assertV3ActiveVerifierId(a.primaryVerifierId ?? 0, "primaryVerifierId");
+  const primaryVid = verifierOrDefault(a.primaryVerifierId, "primaryVerifierId");
   const killVid = a.killVerifierId ?? 2;
   if (killVid !== 2) throw new Error("killVerifierId must be 2 (VERIFIER_WOTS16_SHA256)");
   const body = concatBytes(
-    u8(a.primaryVerifierId ?? 0, "primaryVerifierId"), u8(killVid, "killVerifierId"),
+    u8(primaryVid, "primaryVerifierId"), u8(killVid, "killVerifierId"),
     bytesOf(a.primaryPkHash, 32, "primaryPkHash"), bytesOf(a.killRoot, 32, "killRoot"), bytesOf(a.voucherRoot, 32, "voucherRoot"),
     u64le(a.perTxCap, "perTxCap"), u32le(a.maxWinOps, "maxWinOps"), u64le(a.maxWinLamports, "maxWinLamports"),
   );
@@ -199,8 +206,8 @@ export function buildV3InitIx(a) {
 // Data: new_vid(1) | new_pkh(32) | expected_nonce(8) | sig(..)
 export function buildV3ProposeRotationData(a) {
   a = opt(a);
-  assertV3ActiveVerifierId(a.newVerifierId, "newVerifierId");
-  return concatBytes(new Uint8Array([IX_PROPOSE_ROTATION]), u8(a.newVerifierId, "newVerifierId"), bytesOf(a.newPkHash, 32, "newPkHash"), u64le(a.expectedNonce, "expectedNonce"), sig(a.signature));
+  const newVid = assertV3ActiveVerifierId(a.newVerifierId, "newVerifierId");
+  return concatBytes(new Uint8Array([IX_PROPOSE_ROTATION]), u8(newVid, "newVerifierId"), bytesOf(a.newPkHash, 32, "newPkHash"), u64le(a.expectedNonce, "expectedNonce"), sig(a.signature));
 }
 export function buildV3ProposeRotationIx(a) {
   a = opt(a);
@@ -208,20 +215,45 @@ export function buildV3ProposeRotationIx(a) {
 }
 
 // ---------------- 0x14 execute rotation (no data beyond opcode) ----------------
-export function buildV3ExecuteRotationData() { return new Uint8Array([IX_EXECUTE_ROTATION]); }
+// Optional a.pendingVerifierId (read from vault state) is checked so a non-XMSS pending key is not committed.
+export function buildV3ExecuteRotationData(a) {
+  a = opt(a);
+  if (a.pendingVerifierId !== undefined) assertV3ActiveVerifierId(a.pendingVerifierId, "pendingVerifierId");
+  return new Uint8Array([IX_EXECUTE_ROTATION]);
+}
 export function buildV3ExecuteRotationIx(a) {
   a = opt(a);
-  return ix([meta(a.vault, false, true, "vault")], buildV3ExecuteRotationData(), a.programId);
+  return ix([meta(a.vault, false, true, "vault")], buildV3ExecuteRotationData(a), a.programId);
 }
 
 // Expected XMSS length follows the target program: v3 -> 768 salted, v2.3.1 -> 752 legacy.
-// a.legacyUnsalted752 === true forces the legacy length explicitly.
+// a.programId may be base58 or 32 bytes. a.elfSha256 must agree with a known programId;
+// for a custom programId it selects the format. a.legacyUnsalted752 === true selects 752
+// but is refused for a known v3 program or ELF.
 function xmssSig(a, label) {
+  const name = label || "xmssSignature";
+  const has = (v) => v !== undefined && v !== null;
+  const pid = has(a.programId) ? b58(a.programId, "programId") : null;
+  const known = pid !== null && (Object.hasOwn(V3_XMSS_SALTED_768_PROGRAMS, pid) || Object.hasOwn(V3_XMSS_LEGACY_752_PROGRAMS, pid));
+  const elf = has(a.elfSha256) ? a.elfSha256 : null;
   let expected = V3_XMSS_SIG_LEN;
-  if (a.legacyUnsalted752 === true) expected = V3_XMSS_SIG_LEN_LEGACY;
-  else if (a.programId !== undefined && a.programId !== null) expected = v3XmssSigLenForFormat(v3XmssFormatForProgram({ programId: a.programId }));
-  else if (a.elfSha256 !== undefined && a.elfSha256 !== null) expected = v3XmssSigLenForFormat(v3XmssFormatForProgram({ elfSha256: a.elfSha256 }));
-  return bytesOf(a.xmssSignature, expected, label || "xmssSignature");
+  if (known || elf !== null) {
+    expected = v3XmssSigLenForFormat(v3XmssFormatForProgram({ programId: known ? pid : null, elfSha256: elf }));
+    if (a.legacyUnsalted752 === true && expected !== V3_XMSS_SIG_LEN_LEGACY) {
+      throw new Error("legacyUnsalted752 cannot be used with deployed v3, which requires a 768-byte XMSS signature");
+    }
+  } else if (a.legacyUnsalted752 === true) expected = V3_XMSS_SIG_LEN_LEGACY;
+  else if (pid !== null) {
+    throw new Error("unknown target program for XMSS format selection: " + pid + ". Pass elfSha256 of a known deployment, or legacyUnsalted752: true for a 752-byte deployment.");
+  }
+  const b = bytesOf(a.xmssSignature, null, name);
+  if (b.length !== expected) {
+    const hint = expected === V3_XMSS_SIG_LEN
+      ? " (deployed v3 uses salted 768-byte signatures; for v2.3.1 or Devnet v2.2 pass that programId, or legacyUnsalted752: true)"
+      : " (legacy 752-byte target selected by programId, elfSha256 or legacyUnsalted752)";
+    throw new Error(name + " must be " + expected + " bytes" + hint);
+  }
+  return b;
 }
 
 // ---------------- 0x11 kill switch ----------------
@@ -240,8 +272,8 @@ export function buildV3KillSwitchIx(a) {
 // Data: leaf_index(1) | expected_epoch(8) | new_primary_vid(1) | new_primary_pkh(32) | sig_768 = 810 B (legacy 752 -> 794 B)
 export function buildV3UnfreezeRecoverData(a) {
   a = opt(a);
-  assertV3ActiveVerifierId(a.newPrimaryVerifierId, "newPrimaryVerifierId");
-  return concatBytes(new Uint8Array([IX_WOTS_UNFREEZE_RECOVER]), u8(a.leafIndex, "leafIndex"), u64le(a.expectedEpoch, "expectedEpoch"), u8(a.newPrimaryVerifierId, "newPrimaryVerifierId"), bytesOf(a.newPrimaryPkHash, 32, "newPrimaryPkHash"), xmssSig(a));
+  const newVid = assertV3ActiveVerifierId(a.newPrimaryVerifierId, "newPrimaryVerifierId");
+  return concatBytes(new Uint8Array([IX_WOTS_UNFREEZE_RECOVER]), u8(a.leafIndex, "leafIndex"), u64le(a.expectedEpoch, "expectedEpoch"), u8(newVid, "newPrimaryVerifierId"), bytesOf(a.newPrimaryPkHash, 32, "newPrimaryPkHash"), xmssSig(a));
 }
 export function buildV3UnfreezeRecoverIx(a) {
   a = opt(a);
@@ -318,12 +350,15 @@ export function buildV3ConfigHeirOrHeartbeatData(a) {
   if (setConfig !== 0 && setConfig !== 1) throw new Error("setConfig must be 0 or 1");
   let heirVid;
   if (setConfig === 1) {
-    // FYEO stateless-PQ heir guardrail: delegate to heir-key-policy.mjs (same rule as SDK 1.6.2).
+    // Heir guardrail: delegate to heir-key-policy.mjs (XMSS-WOTS+ only, explicit opt-in).
+    if (a.heirVerifierId != null && a.heirScheme != null && getScheme(a.heirVerifierId)?.verifierId !== getScheme(a.heirScheme)?.verifierId) throw new Error("heirVerifierId and heirScheme disagree");
     const heir = resolveHeirScheme(a.heirVerifierId ?? a.heirScheme ?? undefined, { allowStatefulHeir: a.allowUnsafeStatefulHeir === true || a.allowStatefulHeir === true });
     heirVid = heir.verifierId;
   } else {
-    // Heartbeat-only (set_config = 0): heir fields are not applied; still reject unknown ids.
-    heirVid = a.heirVerifierId === undefined ? 0 : assertV3ActiveVerifierId(a.heirVerifierId, "heirVerifierId");
+    // Heartbeat-only (set_config = 0): the program ignores heir fields, so no key is set.
+    // The byte is still part of the signed digest, so keep the historical default of 0.
+    heirVid = a.heirVerifierId === undefined ? 0 : Number(a.heirVerifierId);
+    if (![0, 1, 2].includes(heirVid)) throw new Error("heirVerifierId must be 0, 1 or 2 for a heartbeat-only update");
   }
   return concatBytes(new Uint8Array([IX_CONFIG_HEIR_OR_HEARTBEAT]), u8(setConfig, "setConfig"), u8(heirVid, "heirVerifierId"), bytesOf(a.heirPqRoot ?? new Uint8Array(32), 32, "heirPqRoot"), bytesOf(a.heirKillRoot ?? new Uint8Array(32), 32, "heirKillRoot"), i64le(a.inactivitySecs ?? 0, "inactivitySecs"), i64le(a.timelockSecs ?? 0, "timelockSecs"), u64le(a.expectedNonce, "expectedNonce"), sig(a.signature));
 }
@@ -335,6 +370,7 @@ export function buildV3ConfigHeirOrHeartbeatIx(a) {
 // ---------------- 0x1a / 0x1b / 0x1c heir claim ----------------
 export function buildV3InitiateHeirClaimData(a) {
   a = opt(a);
+  if (a.heirVerifierId !== undefined) assertV3ActiveVerifierId(a.heirVerifierId, "heirVerifierId");
   return concatBytes(new Uint8Array([IX_INITIATE_HEIR_CLAIM]), u64le(a.expectedNonce, "expectedNonce"), u8(a.heirLeaf, "heirLeaf"), sig(a.signature));
 }
 export function buildV3InitiateHeirClaimIx(a) {
@@ -351,6 +387,7 @@ export function buildV3VetoHeirClaimIx(a) {
 }
 export function buildV3FinalizeHeirClaimData(a) {
   a = opt(a);
+  if (a.heirVerifierId !== undefined) assertV3ActiveVerifierId(a.heirVerifierId, "heirVerifierId");
   return concatBytes(new Uint8Array([IX_FINALIZE_HEIR_CLAIM]), u64le(a.expectedNonce, "expectedNonce"), u8(a.heirLeaf, "heirLeaf"), sig(a.signature));
 }
 export function buildV3FinalizeHeirClaimIx(a) {

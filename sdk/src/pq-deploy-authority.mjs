@@ -1,7 +1,6 @@
-/* QubitStead Wave 6 — PDA Upgrade-Authority PQ-Gated Deployment Workflow
-   Builds exact Solana BPFLoaderUpgradeable governance instructions (SetAuthority=4, Upgrade=3)
-   and canonical QBTSTD:PQ-UPGRADE:v1 approval digests binding a Policy-Vault v3 PDA as the
-   program's UpgradeAuthority — moving /pq-deploy beyond attestation-only.
+/* QubitStead — PQ deployment authority helpers.
+   The PDA upgrade-authority handoff is disabled on every network (see below).
+   CI attestation receipts and N-of-M quorum checks are unchanged.
    Zero external dependencies; runs identically in Node and browser (connect-src 'none').
    Developer-reviewed, not independently audited. */
 
@@ -10,19 +9,12 @@ import { PQ_SCHEMES } from "./pq-verifier-registry.mjs";
 export const BPF_LOADER_UPGRADEABLE_PROGRAM_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 export const PQ_UPGRADE_DOMAIN = "QBTSTD:PQ-UPGRADE:v1";
 
-const B58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const HEX64_RE = /^[0-9a-fA-F]{64}$/;
 const UINT_RE = /^\d+$/;
 const MAX_U64 = 0xffffffffffffffffn;
 const te = new TextEncoder();
 
 const ALLOWED_NETWORKS = new Set(["mainnet", "mainnet-beta", "devnet", "edgenet"]);
-
-function assertBase58(val, label) {
-  const s = String(val || "").trim();
-  if (!B58_RE.test(s)) throw new Error(`${label} must be a valid Solana Base58 address`);
-  return s;
-}
 
 export function normalizeNetwork(network = "devnet") {
   const raw = String(network || "").trim().toLowerCase();
@@ -52,62 +44,65 @@ export function parseStrictU64Nonce(val) {
   throw new Error("expectedNonce must be a u64 integer");
 }
 
-function u32le(n) {
-  const b = new Uint8Array(4);
-  new DataView(b.buffer).setUint32(0, n >>> 0, true);
-  return b;
-}
-
 function u8ToHex(u) {
   let s = "";
   for (let i = 0; i < u.length; i++) s += u[i].toString(16).padStart(2, "0");
   return s;
 }
 
-function u8ToB64(u) {
-  let s = "";
-  for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
-  if (typeof btoa === "function") return btoa(s);
-  return Buffer.from(u).toString("base64");
-}
+// Upgrade-authority handoff is disabled on every network. Deployed Policy-Vault v3
+// (Mainnet and Devnet run the same code) cannot sign a program-upgrade CPI, so handing
+// upgrade authority to a vault PDA would permanently lock the program.
+export const PQ_UPGRADE_HANDOFF_DISABLED_REASON =
+  "Upgrade authority handoff is disabled: deployed Policy-Vault v3 cannot sign a program upgrade, so handing authority to a vault PDA would permanently lock the program.";
 
 export const EDGENET_VERIFIER_PATHS = Object.freeze({
+  "xmss-wots-sha256": Object.freeze({
+    verifierId: 2,
+    algId: "xmss-wots-sha256",
+    standard: "RFC 8391 / SP 800-208",
+    mainnetReady: false,
+    devnetReady: false,
+    edgenetReady: false,
+    cpiSlot: "in-program-xmss",
+    notes: "XMSS-WOTS+ is the only usable verifier on deployed Policy-Vault v3, but v3 cannot sign a program-upgrade CPI, so this handoff is disabled on every network.",
+  }),
   "falcon-512": Object.freeze({
     verifierId: 0,
     algId: "falcon-512",
     standard: "NIST FN-DSA (Draft)",
-    mainnetReady: true,
-    devnetReady: true,
-    edgenetReady: true,
-    cpiSlot: "primary-sbf",
-    notes: "Active on immutable Mainnet Policy-Vault v3 (G23M...) and Devnet reference (Hqtpsu...).",
+    mainnetReady: false,
+    devnetReady: false,
+    edgenetReady: false,
+    cpiSlot: "external-verifier",
+    notes: "Not usable on deployed Policy-Vault v3: no compatible Falcon-512 verifier is available. Handoff disabled.",
   }),
   "ml-dsa-44": Object.freeze({
     verifierId: 1,
     algId: "ml-dsa-44",
     standard: "NIST FIPS 204",
     mainnetReady: false,
-    devnetReady: true,
-    edgenetReady: true,
+    devnetReady: false,
+    edgenetReady: false,
     cpiSlot: "edgenet-mldsa44-syscall-or-cpi",
-    notes: "Ready for Solana Edgenet / Devnet V2 ML-DSA-44 CPI & native precompile migration.",
+    notes: "Not usable on deployed Policy-Vault v3: no compatible ML-DSA-44 verifier is available. Handoff disabled.",
   }),
   "slh-dsa-sha2-128s": Object.freeze({
     verifierId: 3,
     algId: "slh-dsa-sha2-128s",
     standard: "NIST FIPS 205",
     mainnetReady: false,
-    devnetReady: true,
-    edgenetReady: true,
+    devnetReady: false,
+    edgenetReady: false,
     cpiSlot: "hash-based-stateless-cpi",
-    notes: "Conservative stateless hash-based fallback path (zero lattice assumptions) for Devnet/Edgenet.",
+    notes: "Not supported by deployed Policy-Vault v3. Handoff disabled.",
   }),
 });
 
 export function resolveOnChainVerifierPath(algId, network = "devnet") {
   const key = String(algId || "").trim().toLowerCase();
   const net = normalizeNetwork(network);
-  const entry = EDGENET_VERIFIER_PATHS[key];
+  const entry = Object.hasOwn(EDGENET_VERIFIER_PATHS, key) ? EDGENET_VERIFIER_PATHS[key] : null;
   if (!entry) throw new Error(`No on-chain verifier path registered for algorithm "${algId}"`);
   const ready =
     net === "mainnet"
@@ -118,132 +113,21 @@ export function resolveOnChainVerifierPath(algId, network = "devnet") {
   return { ...entry, network: net, ready };
 }
 
-/* Exact Solana UpgradeableLoaderInstruction::SetAuthority (discriminant = 4, u32 LE) */
-export function buildSetUpgradeAuthorityData() {
-  return u32le(4);
+/* Disabled. Exports are kept so existing imports still load, but no handoff
+   instruction, approval digest or command is produced on any network. */
+function refuseHandoff() {
+  const err = new Error(PQ_UPGRADE_HANDOFF_DISABLED_REASON);
+  err.code = "PQ_UPGRADE_HANDOFF_DISABLED";
+  throw err;
 }
-
-/* Exact Solana UpgradeableLoaderInstruction::Upgrade (discriminant = 3, u32 LE) */
-export function buildUpgradeProgramData() {
-  return u32le(3);
-}
-
-/* Canonical SHA-256 digest that a PQ root/guardian key signs to authorize a PDA-gated program upgrade */
-export async function buildPqUpgradeApprovalDigest({
-  programId,
-  programDataAddress,
-  bufferAddress,
-  vaultAuthorityPda,
-  spillAddress,
-  elfSha256Hex,
-  expectedNonce = 0n,
-  network = "solana-devnet",
-  algId = "falcon-512",
-}) {
-  const pid = assertBase58(programId, "programId");
-  const pda = assertBase58(programDataAddress, "programDataAddress");
-  const buf = assertBase58(bufferAddress, "bufferAddress");
-  const vault = assertBase58(vaultAuthorityPda, "vaultAuthorityPda");
-  const spill = assertBase58(spillAddress || vault, "spillAddress");
-  if (pid === pda) throw new Error("programId and programDataAddress must be distinct");
-  if (buf === pid || buf === pda) throw new Error("bufferAddress must be distinct from programId and programDataAddress");
-  const elf = String(elfSha256Hex || "").trim().toLowerCase();
-  if (!HEX64_RE.test(elf)) throw new Error("elfSha256Hex must be a 64-character SHA-256 hex digest");
-  const nonce = parseStrictU64Nonce(expectedNonce);
-  const verifierInfo = resolveOnChainVerifierPath(algId, network);
-  if (!verifierInfo.ready) {
-    throw new Error(`Verifier "${verifierInfo.algId}" (vid ${verifierInfo.verifierId}) is not ready on "${verifierInfo.network}"`);
-  }
-
-  const canonical = `${PQ_UPGRADE_DOMAIN}|net=${verifierInfo.network}|alg=${verifierInfo.algId}|vid=${verifierInfo.verifierId}|prog=${pid}|progdata=${pda}|buf=${buf}|vault_pda=${vault}|spill=${spill}|elf=${elf}|nonce=${nonce}`;
-  const dig = new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode(canonical)));
-  return {
-    domain: PQ_UPGRADE_DOMAIN,
-    network: verifierInfo.network,
-    algId: verifierInfo.algId,
-    verifierId: verifierInfo.verifierId,
-    canonical,
-    digestHex: u8ToHex(dig),
-  };
-}
-
-/* Build complete PDA-gated upgrade governance proposal (SetAuthority + Upgrade + CLI commands) */
-export async function buildPqGatedUpgradeProposal({
-  programId,
-  programDataAddress,
-  bufferAddress,
-  vaultAuthorityPda,
-  spillAddress,
-  elfSha256Hex,
-  expectedNonce = 0n,
-  network = "solana-devnet",
-  algId = "falcon-512",
-}) {
-  const pid = assertBase58(programId, "programId");
-  const pda = assertBase58(programDataAddress, "programDataAddress");
-  const buf = assertBase58(bufferAddress, "bufferAddress");
-  const vault = assertBase58(vaultAuthorityPda, "vaultAuthorityPda");
-  const spill = assertBase58(spillAddress || vault, "spillAddress");
-  const verifierInfo = resolveOnChainVerifierPath(algId, network);
-
-  const approval = await buildPqUpgradeApprovalDigest({
-    programId: pid,
-    programDataAddress: pda,
-    bufferAddress: buf,
-    vaultAuthorityPda: vault,
-    spillAddress: spill,
-    elfSha256Hex,
-    expectedNonce,
-    network: verifierInfo.network,
-    algId: verifierInfo.algId,
-  });
-
-  const setAuthBytes = buildSetUpgradeAuthorityData();
-  const upgradeBytes = buildUpgradeProgramData();
-
-  return {
-    schema: "QBTSTD:PQ-UPGRADE-PROPOSAL:v1",
-    network: verifierInfo.network,
-    loaderProgramId: BPF_LOADER_UPGRADEABLE_PROGRAM_ID,
-    programId: pid,
-    programDataAddress: pda,
-    bufferAddress: buf,
-    vaultAuthorityPda: vault,
-    spillAddress: spill,
-    elfSha256Hex: String(elfSha256Hex).trim().toLowerCase(),
-    algId: verifierInfo.algId,
-    verifierId: verifierInfo.verifierId,
-    verifierPath: verifierInfo,
-    approval,
-    step1_transferAuthorityToVaultPda: {
-      instruction: "BPFLoaderUpgradeable::SetAuthority",
-      discriminantU32Le: 4,
-      dataHex: u8ToHex(setAuthBytes),
-      dataBase64: u8ToB64(setAuthBytes),
-      accounts: [
-        { role: "programData", pubkey: pda, isWritable: true, isSigner: false },
-        { role: "currentAuthority", pubkey: "<CURRENT_UPGRADE_AUTHORITY>", isWritable: false, isSigner: true },
-        { role: "newAuthorityVaultPda", pubkey: vault, isWritable: false, isSigner: false },
-      ],
-      cli: `solana program set-upgrade-authority ${pid} --new-upgrade-authority ${vault} --skip-new-upgrade-authority-signer-check`,
-    },
-    step2_pqGatedUpgradeViaVaultCpi: {
-      instruction: "BPFLoaderUpgradeable::Upgrade",
-      discriminantU32Le: 3,
-      dataHex: u8ToHex(upgradeBytes),
-      dataBase64: u8ToB64(upgradeBytes),
-      accounts: [
-        { role: "programData", pubkey: pda, isWritable: true, isSigner: false },
-        { role: "program", pubkey: pid, isWritable: true, isSigner: false },
-        { role: "buffer", pubkey: buf, isWritable: true, isSigner: false },
-        { role: "spill", pubkey: spill, isWritable: true, isSigner: false },
-        { role: "rentSysvar", pubkey: "SysvarRent111111111111111111111111111111111", isWritable: false, isSigner: false },
-        { role: "clockSysvar", pubkey: "SysvarC1ock11111111111111111111111111111111", isWritable: false, isSigner: false },
-        { role: "vaultAuthorityPdaSigner", pubkey: vault, isWritable: false, isSigner: true },
-      ],
-    },
-  };
-}
+/** @deprecated Disabled. Always throws. */
+export function buildSetUpgradeAuthorityData() { refuseHandoff(); }
+/** @deprecated Disabled. Always throws. */
+export function buildUpgradeProgramData() { refuseHandoff(); }
+/** @deprecated Disabled. Always rejects. */
+export async function buildPqUpgradeApprovalDigest() { refuseHandoff(); }
+/** @deprecated Disabled. Always rejects. */
+export async function buildPqGatedUpgradeProposal() { refuseHandoff(); }
 
 /* Wave 7.10 r2 — QBTSTD:CI-ATTEST:v1 (Registry-Dispatched PQ CI Attestation Receipts + N-of-M Quorum) */
 export const CI_ATTEST_DOMAIN = "QBTSTD:CI-ATTEST:v1";

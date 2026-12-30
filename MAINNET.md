@@ -8,7 +8,8 @@
 - **Status:** Developer-reviewed, not independently audited.
 - **Source:** the public repo is a reviewed subset of the deployed v3 program; the on-chain ELF (SHA-256 430ef59c…) is the source of truth.
 - **Public Verification:** `https://qubitstead.com/tx-verify` · `https://qubitstead.com/api/v1/vault-stats`
-- **npm Package:** `@qubitstead/policy-vault@1.6.0`
+- **npm Package:** `@qubitstead/policy-vault@1.10.1`
+- **Supported Signature Scheme:** XMSS-64 (verifier id `2`) only. Falcon-512 and ML-DSA-44 keys cannot sign on deployed v3 because no compatible external verifier is available.
 
 ---
 
@@ -37,7 +38,7 @@ All deployed Mainnet programs below are **permanently immutable (`--final`, Upgr
 
 ### Core Custody Invariants (v2.3.1)
 
-1. **Standard `1,232`-Byte Mainnet MTU Compatibility:** All post-quantum operations (Falcon-512, XMSS-64 / WOTS+ hash-based fallback, `1,165`-byte v0 ALT Jupiter v6 `0x1d` swaps, and `762`-byte gasless `0x1e` Token-2022/USDC vouchers) execute in single standard Solana legacy/v0 transactions — zero TxV2 dependency.
+1. **Standard `1,232`-Byte Mainnet MTU Compatibility:** Post-quantum operations (XMSS-64 / WOTS+, `1,165`-byte v0 ALT Jupiter v6 `0x1d` swaps, and `762`-byte gasless `0x1e` Token-2022/USDC vouchers) execute in single standard Solana legacy/v0 transactions — zero TxV2 dependency. Falcon-512 and ML-DSA-44 keys cannot sign on v2.3.1, which relies on the same unavailable external verifiers as v3.
 2. **Strict Monotonic Replay Protection:** Every state-mutating vault instruction enforces a monotonic nonce, and every one-time kill-switch (`0x11`), recovery (`0x17`), or voucher (`0x16`/`0x1e`) leaf is permanently burned in a non-closeable Tombstone PDA bitmap.
 3. **Per-Window Velocity Caps + Atomic Freeze:** Checked outflow paths accumulate against per-tx and tumbling `9,000`-slot velocity ceilings (fixed window that resets as a whole; boundary spends can reach up to 2x the cap; `0x20` large withdrawals, `0x1e` token voucher claims and non-WSOL swap inputs are not velocity-checked); a Cancel-Only Guardian (`0x21`, `~456` CU) or hash-based WOTS+ Kill-Switch (`0x11`) immediately freezes the vault and atomically wipes any pending large withdrawal (`0x20`).
 4. **Zero-Discretion Permissionless Relayers:** Gasless voucher settlement (`0x16`/`0x1e`) and post-timelock execution (`0x20` mode `1`) are permissionless cranks — *a crank, not a counterparty; its power is liveness, not discretion.*

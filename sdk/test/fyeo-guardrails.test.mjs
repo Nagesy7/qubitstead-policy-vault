@@ -109,20 +109,21 @@ test("inspectJupiterSwapData flags a zero min_out_net built elsewhere", () => {
   assert.equal(inspectJupiterSwapData(tampered).code, "BAD_ROUTE_HASH");
 });
 
-test("heir scheme defaults to stateless Falcon-512", () => {
-  const r = resolveHeirScheme(undefined);
-  assert.equal(DEFAULT_HEIR_SCHEME, "falcon-512");
-  assert.equal(r.algId, "falcon-512");
-  assert.equal(r.verifierId, 0);
-  assert.equal(r.stateful, false);
+test("heir scheme defaults to XMSS-WOTS+ and still requires the stateful opt-in", () => {
+  assert.throws(() => resolveHeirScheme(undefined), (e) => e.code === "STATEFUL_HEIR_KEY");
+  const r = resolveHeirScheme(undefined, { allowStatefulHeir: true });
+  assert.equal(DEFAULT_HEIR_SCHEME, "xmss-wots-sha256");
+  assert.equal(r.algId, "xmss-wots-sha256");
+  assert.equal(r.verifierId, 2);
+  assert.equal(r.stateful, true);
   assert.equal(r.isDefault, true);
-  assert.deepEqual(r.warnings, []);
+  assert.equal(r.warnings.length, 1);
 });
 
-test("heir scheme accepts stateless ML-DSA-44 by name or verifier id", () => {
-  assert.equal(resolveHeirScheme("ml-dsa-44").verifierId, 1);
-  assert.equal(resolveHeirScheme(1).algId, "ml-dsa-44");
-  assert.equal(resolveHeirScheme(0).algId, "falcon-512");
+test("heir scheme rejects Falcon-512 and ML-DSA-44 by name or verifier id", () => {
+  for (const s of ["ml-dsa-44", 1, "falcon-512", 0]) {
+    assert.throws(() => resolveHeirScheme(s, { allowStatefulHeir: true }), (e) => e.code === "VERIFIER_NOT_ACTIVE_ON_V3");
+  }
 });
 
 test("heir scheme rejects stateful XMSS-WOTS+ unless explicitly allowed, and warns when allowed", () => {
@@ -147,11 +148,12 @@ test("inspectHeirVerifierId warns on stored stateful heir keys", () => {
   assert.equal(x.recommended, false);
   assert.equal(x.warnings.length, 1);
   const f = inspectHeirVerifierId(0);
-  assert.equal(f.recommended, true);
-  assert.deepEqual(f.warnings, []);
+  assert.equal(f.ok, false);
+  assert.equal(f.recommended, false);
+  assert.equal(f.warnings.length, 1);
 });
 
-test("buildHeirConfig encodes 0x19 with default Falcon-512 heir vid and matching digest", () => {
+test("buildHeirConfig encodes 0x19 with default XMSS-WOTS+ heir vid and matching digest", () => {
   const root = new Uint8Array(32).fill(5);
   const r = buildHeirConfig({
     vault: VAULT,
@@ -159,11 +161,12 @@ test("buildHeirConfig encodes 0x19 with default Falcon-512 heir vid and matching
     inactivitySecs: 2_592_000,
     timelockSecs: 2_592_000,
     nonce: 3n,
+    allowStatefulHeir: true,
   });
-  assert.equal(r.heirScheme, "falcon-512");
+  assert.equal(r.heirScheme, "xmss-wots-sha256");
   assert.equal(r.data[0], 0x19);
   assert.equal(r.data[1], 1);
-  assert.equal(r.data[2], 0);
+  assert.equal(r.data[2], 2);
   assert.equal(r.data.length, 91);
   const le = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(v)); return b; };
   const expected = createHash("sha256")
@@ -171,7 +174,7 @@ test("buildHeirConfig encodes 0x19 with default Falcon-512 heir vid and matching
     .update(decodeBase58(PROGRAM, 32))
     .update(decodeBase58(VAULT, 32))
     .update(le(3n))
-    .update(Buffer.from([1, 0]))
+    .update(Buffer.from([1, 2]))
     .update(root)
     .update(Buffer.alloc(32))
     .update(le(2_592_000))
@@ -179,9 +182,8 @@ test("buildHeirConfig encodes 0x19 with default Falcon-512 heir vid and matching
     .digest("hex");
   assert.equal(r.digestHex, expected);
 
-  const m = buildHeirConfig({ vault: VAULT, heirPqRoot: root, heirScheme: "ml-dsa-44", inactivitySecs: 2_592_000, timelockSecs: 2_592_000, nonce: 3n });
-  assert.equal(m.data[2], 1);
+  assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: root, heirScheme: "ml-dsa-44", inactivitySecs: 2_592_000, timelockSecs: 2_592_000, nonce: 3n }), /not usable/);
   assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: root, heirScheme: "xmss-wots-sha256", inactivitySecs: 2_592_000, timelockSecs: 2_592_000, nonce: 3n }), /stateful/i);
-  assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: new Uint8Array(32), inactivitySecs: 2_592_000, timelockSecs: 2_592_000, nonce: 3n }), /zeros/);
-  assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: root, inactivitySecs: 10, timelockSecs: 2_592_000, nonce: 3n }), /inactivitySecs/);
+  assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: new Uint8Array(32), inactivitySecs: 2_592_000, timelockSecs: 2_592_000, nonce: 3n, allowStatefulHeir: true }), /zeros/);
+  assert.throws(() => buildHeirConfig({ vault: VAULT, heirPqRoot: root, inactivitySecs: 10, timelockSecs: 2_592_000, nonce: 3n, allowStatefulHeir: true }), /inactivitySecs/);
 });

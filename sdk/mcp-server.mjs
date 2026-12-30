@@ -13,7 +13,7 @@ import { verifyAgentMessage, verifyDeployManifest, verifyAuctionSettlementProof,
 export const MCP_PROTOCOL_VERSION = "2024-11-05";
 export const MCP_SERVER_INFO = Object.freeze({
   name: "qubitstead-policy-vault-mcp",
-  version: "1.9.0",
+  version: "1.10.1",
 });
 
 export const MCP_TOOLS = Object.freeze([

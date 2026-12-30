@@ -3,7 +3,7 @@
 **Post-quantum policy-enforced Solana vault, Collapse Cash Notes, QS-Policy v1 DSL, and Lean 4 formal proofs. Live on Solana mainnet (permanently immutable) and devnet. Developer-reviewed, not independently audited.**
 
 [![Mainnet v3 (immutable)](https://img.shields.io/badge/mainnet%20v3-G23Mrtrf%E2%80%A6kRZa%20%C2%B7%20immutable-14F195?logo=solana&logoColor=white)](https://explorer.solana.com/address/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa)
-[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.9.0-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
+[![npm @qubitstead/policy-vault](https://img.shields.io/badge/npm-%40qubitstead%2Fpolicy--vault%201.10.1-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/package/@qubitstead/policy-vault)
 [![Devnet Program](https://img.shields.io/badge/devnet-kh9YtB1F%E2%80%A6NJub-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/kh9YtB1Ff5cVVyBVy3UZeNN49DP5uaA3FGtUrEPNJub?cluster=devnet)
 [![Lean 4 Verified](https://img.shields.io/badge/Lean%204-7%20theorems%20%C2%B7%200%20sorry-blue)](formal-proofs/PolicyVault.lean)
 [![Mollusk Tests](https://img.shields.io/badge/Mollusk-25%2F25%20adversarial%20%2B%20control-success)](tests/tests/adversarial.rs)
@@ -45,7 +45,9 @@ Any other discriminator returns `InvalidInstruction` (`program/src/lib.rs` line 
 
 ### Solana Mainnet — Policy-Vault v3 (Active, Permanently Immutable)
 
-Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It adds on-chain **Falcon-512 + RFC 8391 XMSS-64** verification inside Solana's `1,232 B` MTU, tumbling-window spending caps (a `9,000`-slot window that resets as a whole, not a rolling window), Jupiter v6 CPI swaps, guardian timelocks, kill-switch, and heir inheritance. Developer-reviewed, not independently audited.
+Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade authority permanently revoked (`--final`, `Authority: none`). It verifies **RFC 8391 XMSS-64** signatures on-chain inside Solana's `1,232 B` MTU and adds tumbling-window spending caps (a `9,000`-slot window that resets as a whole, not a rolling window), Jupiter v6 CPI swaps, guardian timelocks, kill-switch, and heir inheritance. Developer-reviewed, not independently audited.
+
+**Supported v3 signature scheme:** XMSS-64 (verifier id `2`) only. The program also stores Falcon-512 (`0`) and ML-DSA-44 (`1`) ids, but no compatible external verifier is available to it, so keys of those types cannot sign. SDK `1.10.1` and later reject them, including for v2.3.1 and Devnet v2.2.
 
 | Item | Value |
 |---|---|
@@ -56,7 +58,7 @@ Policy-Vault **v3** is the active **Solana Mainnet** deployment with upgrade aut
 | Binary SHA-256 | `430ef59c2a509cb767582c6e6525833d262ab441144ac23f1b00ee30b4391fcf` |
 | Size | 93,016 bytes |
 | Prior immutable v2.3.1 | [`7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH`](https://explorer.solana.com/address/7VJJANNdzUnh6cyvoNEPhD34NqBEGBT3jJBGNWUxjsVH) (71,560 B, SHA-256 `ee6bff604b8f38031148cbc355aa082774992e29daf923e7d9b82bebab42f802`) |
-| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.9.0`) |
+| npm SDK | [`@qubitstead/policy-vault`](https://www.npmjs.com/package/@qubitstead/policy-vault) (`1.10.1`) |
 | Public Verification | [`qubitstead.com/tx-verify`](https://qubitstead.com/tx-verify) · [`qubitstead.com/api/v1/vault-stats`](https://qubitstead.com/api/v1/vault-stats) |
 | Source | the public repo is a reviewed subset of the deployed v3 program; the on-chain ELF (SHA-256 430ef59c…) is the source of truth. |
 
@@ -212,10 +214,10 @@ sha256sum onchain.so
 | [`sdk/pq-messaging.mjs`](sdk/pq-messaging.mjs) | SDK 1.8.0 crypto-agile encrypted messages and dead drops (developer-reviewed, not independently audited) |
 | [`sdk/pq-expansion-core.mjs`](sdk/pq-expansion-core.mjs) | SDK 1.8.0 crypto-agile agent messages, sealed-bid auctions, capsules, and deployment manifests (developer-reviewed, not independently audited) |
 | [`sdk/bin/qubitstead-vault.mjs`](sdk/bin/qubitstead-vault.mjs) | SDK 1.8.0 CLI, including the verify-deploy CI gate (developer-reviewed, not independently audited) |
-| [`sdk/tlock-drand.mjs`](sdk/tlock-drand.mjs) | SDK 1.9.0 classical drand Quicknet timelock encryption (developer-reviewed, not independently audited) |
-| [`sdk/chain-verify.mjs`](sdk/chain-verify.mjs) | SDK 1.9.0 read-only Solana program and chain verification (developer-reviewed, not independently audited) |
-| [`sdk/webauthn-prf.mjs`](sdk/webauthn-prf.mjs) | SDK 1.9.0 WebAuthn PRF key wrapping (developer-reviewed, not independently audited) |
-| [`sdk/mcp-server.mjs`](sdk/mcp-server.mjs) | SDK 1.9.0 zero-custody MCP server (developer-reviewed, not independently audited) |
+| [`sdk/tlock-drand.mjs`](sdk/tlock-drand.mjs) | SDK classical drand Quicknet timelock encryption (developer-reviewed, not independently audited) |
+| [`sdk/chain-verify.mjs`](sdk/chain-verify.mjs) | SDK read-only Solana program and chain verification (developer-reviewed, not independently audited) |
+| [`sdk/webauthn-prf.mjs`](sdk/webauthn-prf.mjs) | SDK WebAuthn PRF key wrapping (developer-reviewed, not independently audited) |
+| [`sdk/mcp-server.mjs`](sdk/mcp-server.mjs) | SDK zero-custody MCP server (developer-reviewed, not independently audited) |
 | [`formal-proofs/PolicyVaultV3.lean`](formal-proofs/PolicyVaultV3.lean) | Lean 4 proofs for selected Policy-Vault v3 invariants, checked against the public subset (developer-reviewed, not independently audited) |
 | [`dsl/qs-policy.test.mjs`](dsl/qs-policy.test.mjs) | Bijection + ATK-15 spoof rejection tests |
 | [`verify.sh`](verify.sh) | One-command verification (optional mainnet and devnet dump parity) |
@@ -241,7 +243,7 @@ These notes correct earlier documentation so it matches the deployed Policy-Vaul
 - **The `9,000`-slot velocity cap is a tumbling window, not a rolling window (FYEO #10, #11).** `check_and_update_velocity` resets its counters only once `current_slot >= win_start + 9,000`. Because the window resets as a whole, spends near the end of one window and the start of the next can total up to twice the per-window cap within a span shorter than `9,000` slots. The same applies to the v2.2 program variant. Size per-window caps with that boundary burst in mind.
 - **Not every outflow path is velocity-checked (FYEO #3, #9, #16, #20).** The per-transaction ceiling and the velocity window are enforced on the paths that call them (for example batch-leaf execution `0x13`, SOL voucher redemption `0x16`, and WSOL-input swaps `0x1d`). The large-withdrawal queue/execute path (`0x20`), the token voucher claim (`0x1e`), and non-WSOL swap inputs are bounded by their own PQ authorization, timelock, nonce and voucher-leaf checks instead, and `0x1e` does not check an expiry slot. Treat voucher amounts and large-withdrawal amounts as limited by the signer that authorizes them.
 - **Jupiter swaps accept `min_out_net = 0` on-chain (FYEO #13).** The program checks `net_received >= min_out_net` and binds `route_hash`, but it does not require a positive minimum and does not bind the Jupiter CPI remaining-account list to the signature. SDK `1.6.2` refuses to build or sign a `0x1d` swap unless `min_out_net > 0`, and callers should verify the remaining accounts client-side.
-- **Prefer stateless heir keys.** Heir keys can be Falcon-512, ML-DSA-44 or XMSS-WOTS+. Stateful XMSS-WOTS+ heir leaves must never sign twice (FYEO #7, #15). SDK `1.6.2` defaults heir configuration to Falcon-512 and refuses XMSS-WOTS+ heir keys unless explicitly allowed.
+- **Heir keys must be XMSS-WOTS+.** A Falcon-512 or ML-DSA-44 heir cannot claim on deployed v3. Stateful XMSS-WOTS+ heir leaves must never sign twice (FYEO #7, #15). SDK `1.10.1` and later accept only XMSS-WOTS+ heir keys and require an explicit opt-in. Earlier SDK versions defaulted to Falcon-512.
 - **Token-2022 mint filter scope (FYEO #21).** `validate_mint_safe` rejects the `PermanentDelegate` (12) and `TransferHook` (14) extensions. It does not reject a mint freeze authority or other extensions such as `TransferFeeConfig` or `DefaultAccountState`; only use mints you trust.
 
 ## Threat Model / Honest Scope
@@ -276,6 +278,6 @@ QubitStead is an experiment. Developer-reviewed, not independently audited.
   2. Policy-Vault `0x0f`/`0x15` instruction encoders + Token-2022 TLV parser: 1,000 cases (fail-closed).
   3. Off-chain codecs: strict raw-UTF-8 JSON guard (duplicate keys, integers > 2^53-1), passkey-wrapped PQ key envelopes, and cold-signer Falcon-512 envelopes: 500 cases.
   4. Prime-boundary (Falcon-512 `q=12289`, ML-DSA-44 `q=8380417`, u64 edges) + Riemann zeta-zero low-discrepancy fuzz of the `0x0f` wire codec and the Solana V2 wire decoder: 284 cases.
-- **Dependencies:** only relative repo files — [`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) and the vendored copies in [`tests/vendor/`](tests/vendor/) (`falcon512-browser.bundle.mjs`, `v3-vault-onboarding.mjs`, `pq-passkey-gate.mjs`, `cold-signer-core.mjs`, identical to the files served at qubitstead.com).
+- **Dependencies:** only relative repo files — [`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) and the vendored copies in [`tests/vendor/`](tests/vendor/) (`falcon512-browser.bundle.mjs`, `v3-vault-onboarding.mjs`, `pq-passkey-gate.mjs`, `cold-signer-core.mjs`, snapshots taken from qubitstead.com before Mainnet v3 creation was paused there; `v3-vault-onboarding.mjs` and `cold-signer-core.mjs` are kept only as test fixtures and still use Falcon-512, which cannot sign on deployed v3).
 - **Scope:** Differential fuzzing exercises the JavaScript reference decoders/encoders and off-chain codecs; it complements, and does not replace, the Lean 4 model proofs or the Mollusk SVM tests.
 - **Reproduce locally:** `node tests/diff-fuzz.mjs` (Node.js 18+)

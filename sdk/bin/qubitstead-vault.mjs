@@ -27,7 +27,7 @@ import {
 
 function usage() {
   return [
-    "qubitstead-vault — QubitStead Policy-Vault v1.9.0 CLI",
+    "qubitstead-vault — QubitStead Policy-Vault v1.10.1 CLI",
     "",
     "Usage:",
     "  qubitstead-vault verify-program [--cluster mainnet|devnet] [--rpc <url>] [--vector <file>] [--offline] [--elf <file>]",

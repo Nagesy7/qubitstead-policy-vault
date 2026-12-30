@@ -1,6 +1,6 @@
 export declare const IX_CONFIG_HEIR_OR_HEARTBEAT: 0x19;
 export declare const HEARTBEAT_DOMAIN: "QBTSTD:HEARTBEAT:v23";
-export declare const DEFAULT_HEIR_SCHEME: "falcon-512";
+export declare const DEFAULT_HEIR_SCHEME: "xmss-wots-sha256";
 export declare const STATELESS_HEIR_SCHEMES: readonly string[];
 export declare const V3_ACTIVE_HEIR_VERIFIER_IDS: readonly number[];
 export declare const STATEFUL_HEIR_WARNING: string;
@@ -24,7 +24,7 @@ export interface HeirConfigArgs {
   vault: string | Uint8Array;
   heirPqRoot: string | Uint8Array;
   heirKillRoot?: string | Uint8Array | null;
-  /** Defaults to "falcon-512". Stateful XMSS-WOTS+ requires allowStatefulHeir: true. */
+  /** Defaults to "xmss-wots-sha256", the only usable scheme. Requires allowStatefulHeir: true. Falcon-512 and ML-DSA-44 are rejected. */
   heirScheme?: string;
   heirVerifierId?: number;
   allowStatefulHeir?: boolean;
