@@ -49,3 +49,8 @@ cd sdk && node --test test/*.test.mjs
 # 4. Verify live Mainnet bytecode parity against programs.json
 bash scripts/verify-mainnet-parity.sh
 ```
+
+## Content-Hashed `.olean` CI Cache & Kernel Verification Policy
+- **Canonical blocking proof gate:** Stock official `leanprover/lean4:v4.37.1` (`-DwarningAsError=true`).
+- **Strict cache key:** `.github/workflows/ci.yml` caches `.lean-cache` strictly by `hashFiles('formal-proofs/**/*.lean', 'formal-proofs/verify-lean4.sh', 'scripts/AxiomAudit.lean')` with **no broad `restore-keys`**, and **always** runs both the forbidden-keyword grep and `scripts/AxiomAudit.lean` fresh after cache restore so cached `.olean` files can never mask an axiom regression.
+- **External kernel & toolchain roadmap:** Stock `lean4` remains canonical; optional non-blocking benchmarking of `slean` and independent external Lean Kernel Arena checkers (`lean4lean` / `nanoda_lib`, pinned by immutable commit SHA) are tracked for zero-cost multi-kernel assurance.

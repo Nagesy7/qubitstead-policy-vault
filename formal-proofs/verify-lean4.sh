@@ -16,6 +16,7 @@ FILES=(
   "$DIR/Audit/Exit.lean"
 )
 
+# ALWAYS run forbidden trust-escape grep fresh (never cached)
 for f in "${FILES[@]}"; do
   if grep -En '\b(sorry|admit|axiom|native_decide|unsafe|partial)\b|@\[(extern|implemented_by)\]|Lean\.(ofReduceBool|trustCompiler)' "$f"; then
     echo "FAIL: $f contains forbidden trust-escape keyword"
@@ -23,14 +24,31 @@ for f in "${FILES[@]}"; do
   fi
 done
 
-TMP_OUT="$(mktemp -d)"
-trap 'rm -rf "$TMP_OUT"' EXIT
-mkdir -p "$TMP_OUT/Audit"
+if [ -n "${LEAN_CACHE_DIR:-}" ]; then
+  OUT_DIR="$LEAN_CACHE_DIR"
+  mkdir -p "$OUT_DIR/Audit"
+else
+  OUT_DIR="$(mktemp -d)"
+  trap 'rm -rf "$OUT_DIR"' EXIT
+  mkdir -p "$OUT_DIR/Audit"
+fi
 
-"$LEAN_BIN" -DwarningAsError=true -o "$TMP_OUT/PolicyVaultV3.olean" "$DIR/PolicyVaultV3.lean"
-LEAN_PATH="$TMP_OUT" "$LEAN_BIN" -DwarningAsError=true -o "$TMP_OUT/Audit/Headline.olean" "$DIR/Audit/Headline.lean"
-LEAN_PATH="$TMP_OUT" "$LEAN_BIN" -DwarningAsError=true -o "$TMP_OUT/Audit/Never.olean" "$DIR/Audit/Never.lean"
-LEAN_PATH="$TMP_OUT" "$LEAN_BIN" -DwarningAsError=true -o "$TMP_OUT/Audit/Exit.olean" "$DIR/Audit/Exit.lean"
-LEAN_PATH="$TMP_OUT" "$LEAN_BIN" -DwarningAsError=true --run "$ROOT/scripts/AxiomAudit.lean"
+compile_if_missing() {
+  local src="$1"
+  local out="$2"
+  if [ -f "$out" ]; then
+    echo "[lean4] Cache hit: $out"
+  else
+    LEAN_PATH="$OUT_DIR" "$LEAN_BIN" -DwarningAsError=true -o "$out" "$src"
+  fi
+}
+
+compile_if_missing "$DIR/PolicyVaultV3.lean" "$OUT_DIR/PolicyVaultV3.olean"
+compile_if_missing "$DIR/Audit/Headline.lean" "$OUT_DIR/Audit/Headline.olean"
+compile_if_missing "$DIR/Audit/Never.lean" "$OUT_DIR/Audit/Never.olean"
+compile_if_missing "$DIR/Audit/Exit.lean" "$OUT_DIR/Audit/Exit.olean"
+
+# ALWAYS execute AxiomAudit.lean fresh so cached .olean files can never mask an axiom regression
+LEAN_PATH="$OUT_DIR" "$LEAN_BIN" -DwarningAsError=true --run "$ROOT/scripts/AxiomAudit.lean"
 
 echo "[lean4] PASS: 21/21 theorems machine-checked (-DwarningAsError=true, 0 sorry, 3 standard axioms only)"

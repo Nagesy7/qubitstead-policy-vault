@@ -60,9 +60,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Lean 4.37.1 via elan
+      - name: Cache Lean 4.37.1 toolchain & content-hashed .olean artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            .lean-cache
+          key: lean4-v4.37.1-${{ runner.os }}-${{ hashFiles('formal-proofs/**/*.lean', 'formal-proofs/verify-lean4.sh', 'scripts/AxiomAudit.lean') }}
+      - name: Install stock official Lean 4.37.1 via elan (canonical blocking gate)
         run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.1
+          fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Run Lean 4 -DwarningAsError=true + kernel AxiomAudit.lean gate
+      - name: Run Lean 4 -DwarningAsError=true + ALWAYS-FRESH kernel AxiomAudit.lean gate
+        env:
+          LEAN_CACHE_DIR: ${{ github.workspace }}/.lean-cache
         run: bash formal-proofs/verify-lean4.sh
