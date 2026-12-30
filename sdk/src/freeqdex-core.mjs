@@ -2400,8 +2400,9 @@ export function buildOfflineDirectRpcCommands({
 // ============================================================================
 
 export const V3_SIM_LABEL = "Local Policy-Vault v3 Rule Simulator";
-// Pinned to the exact public commit the line numbers were checked against, so links never drift when main moves.
-export const V3_SIM_SOURCE_COMMIT = "9ce998612021c71a9602cec876ca7d483e5df2f3";
+// Pinned public commit for the Lean proof links only. The public repo is a reviewed subset of the deployed
+// Mainnet v3 program, so no lib.rs line links are emitted; rule references point to the Mainnet program on Solscan.
+export const V3_SIM_SOURCE_COMMIT = "d15a6e4f883602feb1407cc10fa8eaa26e94ad73";
 export const V3_SIM_REPO_BLOB = "https://github.com/Nagesy7/qubitstead-policy-vault/blob/" + V3_SIM_SOURCE_COMMIT + "/";
 export const V3_SIM_VELOCITY_WINDOW_SLOTS = 9000n; // lib.rs: pub const VELOCITY_WINDOW_SLOTS: u64 = 9_000;
 export const V3_SIM_U64_MAX = (1n << 64n) - 1n;
@@ -2419,30 +2420,30 @@ export const V3_SIM_ERRORS = Object.freeze({
 
 const V3_SIM_LINKS = Object.freeze({
   frozen: Object.freeze([
-    Object.freeze({ label: "lib.rs L1215–L1216: frozen vault → ERR_FROZEN (101)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1215-L1216" }),
-    Object.freeze({ label: "lib.rs L984: 0x11 kill switch sets STATUS_FROZEN", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L984" }),
-    Object.freeze({ label: "Lean 4: frozen_vault_blocks_spend", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L76" }),
-    Object.freeze({ label: "Lean 4: never_spend_when_frozen", url: V3_SIM_REPO_BLOB + "formal-proofs/Audit/Never.lean#L24" }),
+    Object.freeze({ label: "Frozen vault → ERR_FROZEN (101) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
+    Object.freeze({ label: "0x11 kill switch sets the frozen status · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
+    Object.freeze({ label: "Lean 4: frozen_vault_blocks_spend (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L76" }),
+    Object.freeze({ label: "Lean 4: never_spend_when_frozen (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/Audit/Never.lean#L24" }),
   ]),
   perTxCap: Object.freeze([
-    Object.freeze({ label: "lib.rs L1232–L1235: amount > per_tx_cap → ERR_CAP_EXCEEDED (109)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1232-L1235" }),
-    Object.freeze({ label: "Lean 4: spend_respects_per_tx_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L66" }),
-    Object.freeze({ label: "Lean 4: spending_cap_rejects_over_per_tx_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L286" }),
+    Object.freeze({ label: "0x13 execute batch leaf: amount > per_tx_cap → ERR_CAP_EXCEEDED (109) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
+    Object.freeze({ label: "Lean 4: spend_respects_per_tx_cap (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L66" }),
+    Object.freeze({ label: "Lean 4: spending_cap_rejects_over_per_tx_cap (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L241" }),
   ]),
   batchRemaining: Object.freeze([
-    Object.freeze({ label: "lib.rs L1233–L1235: amount > batch remaining → ERR_CAP_EXCEEDED (109)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1233-L1235" }),
+    Object.freeze({ label: "0x13 execute batch leaf: amount > batch remaining → ERR_CAP_EXCEEDED (109) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
   ]),
   windowLamports: Object.freeze([
-    Object.freeze({ label: "lib.rs L352–L353: window spent + amount > max_win_lamports → ERR_VELOCITY_CAP_EXCEEDED (121)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L352-L353" }),
-    Object.freeze({ label: "Lean 4: spend_respects_window_cap", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L71" }),
-    Object.freeze({ label: "Lean 4: spending_cap_conserved", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L114" }),
+    Object.freeze({ label: "Window spent + amount > max_win_lamports → ERR_VELOCITY_CAP_EXCEEDED (121) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
+    Object.freeze({ label: "Lean 4: spend_respects_window_cap (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/PolicyVaultV3.lean#L71" }),
+    Object.freeze({ label: "Lean 4: spending_cap_conserved (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L113" }),
   ]),
   windowOps: Object.freeze([
-    Object.freeze({ label: "lib.rs L349–L350: window ops + 1 > max_win_ops → ERR_VELOCITY_CAP_EXCEEDED (121)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L349-L350" }),
-    Object.freeze({ label: "Lean 4: spending_cap_conserved", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L114" }),
+    Object.freeze({ label: "Window ops + 1 > max_win_ops → ERR_VELOCITY_CAP_EXCEEDED (121) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
+    Object.freeze({ label: "Lean 4: spending_cap_conserved (checked against the public subset)", url: V3_SIM_REPO_BLOB + "formal-proofs/lean4/PolicyVaultV3Invariants.lean#L113" }),
   ]),
   selfTransfer: Object.freeze([
-    Object.freeze({ label: "lib.rs L1179–L1180: destination == vault → ERR_SELF_TRANSFER (122)", url: V3_SIM_REPO_BLOB + "program/src/lib.rs#L1179-L1180" }),
+    Object.freeze({ label: "Destination == vault → ERR_SELF_TRANSFER (122) · ELF SHA-256 430ef59c… is the source of truth", url: "https://solscan.io/account/G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa"  }),
   ]),
 });
 

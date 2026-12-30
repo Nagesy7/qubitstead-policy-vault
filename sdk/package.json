@@ -1,6 +1,6 @@
 {
   "name": "@qubitstead/policy-vault",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Zero-dependency SDK and CLI for QubitStead Policy-Vault: immutable Mainnet v3 (G23M), v2.3.1, QS-Policy v1, x402, crypto-agile ./pq-expansion, ./pq-messaging, ./tlock (drand), ./chain-verify, ./webauthn-prf, and zero-custody ./mcp on Solana.",
   "type": "module",
   "license": "MIT",

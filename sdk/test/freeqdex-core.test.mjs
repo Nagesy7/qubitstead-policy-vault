@@ -1159,7 +1159,7 @@ test("7.17 sim: demo script gives pass, pass, window-cap reject (ERR_VELOCITY_CA
   assert.equal(rej.errorCode, 121);
   assert.equal(rej.rule, "windowLamports");
   assert.equal(rej.enforcedBy, "policy-vault-v3");
-  assert.ok(rej.linkRefs.some((l) => l.url === "https://github.com/Nagesy7/qubitstead-policy-vault/blob/9ce998612021c71a9602cec876ca7d483e5df2f3/program/src/lib.rs#L352-L353"));
+  assert.ok(rej.linkRefs.some((l) => l.url.startsWith("https://solscan.io/account/G23M") && /ERR_VELOCITY_CAP_EXCEEDED \(121\)/.test(l.label)));
   assert.ok(rej.linkRefs.some((l) => l.url.endsWith("formal-proofs/PolicyVaultV3.lean#L71")));
   assert.equal(r.finalState.winSpentLamports, 100000000n);
 });
@@ -1172,7 +1172,7 @@ test("7.17 sim: per-tx cap reject on attempt 3 when the window cap is far above 
   assert.equal(r.results[2].errorName, "ERR_CAP_EXCEEDED");
   assert.equal(r.results[2].errorCode, 109);
   assert.equal(r.results[2].rule, "perTxCap");
-  assert.ok(r.results[2].linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L1232-L1235")));
+  assert.ok(r.results[2].linkRefs.some((l) => l.url.startsWith("https://solscan.io/account/G23M") && /0x13.*ERR_CAP_EXCEEDED \(109\)/.test(l.label)));
   // Boundary: exactly the cap passes, cap + 1 fails.
   const b = simulateV3AgentSpend(p, [{ amountLamports: 50000000n, destination: V3SIM_A }, { amountLamports: 50000001n, destination: V3SIM_A }]);
   assert.equal(b.results[0].ok, true);
@@ -1186,7 +1186,7 @@ test("7.17 sim: window op-count limit rejects (ERR_VELOCITY_CAP_EXCEEDED 121)", 
   assert.deepEqual(r.results.map((x) => x.ok), [true, true, false]);
   assert.equal(r.results[2].rule, "windowOps");
   assert.equal(r.results[2].errorCode, 121);
-  assert.ok(r.results[2].linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L349-L350")));
+  assert.ok(r.results[2].linkRefs.some((l) => l.url.startsWith("https://solscan.io/account/G23M") && /ERR_VELOCITY_CAP_EXCEEDED \(121\)/.test(l.label)));
 });
 
 test("7.17 sim: window resets after 9,000 slots, like lib.rs", () => {
@@ -1220,7 +1220,7 @@ test("7.17 sim: freeze (kill switch) rejects every further attempt with ERR_FROZ
   for (const x of r.results.slice(3)) {
     assert.equal(x.errorName, "ERR_FROZEN");
     assert.equal(x.errorCode, 101);
-    assert.ok(x.linkRefs.some((l) => l.url.endsWith("program/src/lib.rs#L1215-L1216")));
+    assert.ok(x.linkRefs.some((l) => l.url.startsWith("https://solscan.io/account/G23M") && /ERR_FROZEN \(101\)/.test(l.label)));
     assert.ok(x.linkRefs.some((l) => l.url.endsWith("formal-proofs/PolicyVaultV3.lean#L76")));
   }
   const pre = simulateV3AgentSpend(v3simPolicy({ frozen: true }), d.attempts);

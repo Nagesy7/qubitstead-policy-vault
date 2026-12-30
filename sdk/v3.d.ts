@@ -141,7 +141,64 @@ export function buildV3GuardianCancelIx(a: any): {
 export const V3_TOMBSTONE_SEED: "QSTOMB22";
 export const V3_VAULT_AUTH_SEED: "QSVAULTAUTH";
 export const V3_SYSVAR_INSTRUCTIONS: "Sysvar1nstructions1111111111111111111111111";
-export const V3_XMSS_SIG_LEN: 752;
+/** Salted XMSS signature length for deployed v3 (ELF SHA-256 430ef59c...391fcf): salt(16) || WOTS+(560) || auth path(192). */
+export const V3_XMSS_SIG_LEN: 768;
+/** Legacy unsalted XMSS signature length (v2.3.1, ELF SHA-256 ee6bff60...f802). */
+export const V3_XMSS_SIG_LEN_LEGACY: 752;
+export type V3XmssFormat = "salted-768" | "legacy-752";
+export const V3_XMSS_SALT_LEN: 16;
+export const V3_XMSS_FORMAT_SALTED_768: "salted-768";
+export const V3_XMSS_FORMAT_LEGACY_752: "legacy-752";
+/** Fails closed on unknown programs/ELFs. v3 (G23M..., Hqtpsu...) -> salted-768; v2.3.1 (7VJJ...) and Devnet v2.2 (E7u4...) -> legacy-752. */
+export function v3XmssFormatForProgram(target: { programId?: string; elfSha256?: string }): V3XmssFormat;
+export function v3XmssSigLenForFormat(format: V3XmssFormat): 768 | 752;
+/** Public tree data. The secret seed is held privately by the module. */
+export interface V3XmssTree { programId: Uint8Array; vault: Uint8Array; treeDomain: number; levels: Uint8Array[][]; root: Uint8Array; }
+export function deriveV3XmssTree(a: { seed: Uint8Array | string; programId: Uint8Array | string; vault: Uint8Array | string; treeDomain: number }): V3XmssTree;
+/** On-chain used-leaf bitmap. v3 tombstone: little-endian u64 KILL_BITMAP at offset 48 and voucher bitmap at offset 64. Bit i = leaf i. */
+export type V3XmssChainBitmap = bigint | number | Uint8Array;
+export const V3_XMSS_TOMBSTONE_KILL_BITMAP_OFFSET: 48;
+export const V3_XMSS_TOMBSTONE_VOUCHER_BITMAP_OFFSET: 64;
+export function decodeV3XmssTombstoneBitmaps(tombstone: Uint8Array, vault?: Uint8Array | string): { killBitmap: bigint; voucherBitmap: bigint };
+export interface V3XmssSignRequest {
+    msgFull: Uint8Array | string;
+    leafIndex?: number;
+    /** Required on every primary-tree call. Read fresh from chain; there is no default. */
+    chainNextLeaf?: number;
+    /** Optional on-chain bitmap for kill (KILL_BITMAP) and voucher trees. */
+    chainUsedBitmap?: V3XmssChainBitmap;
+    sequential?: boolean;
+    spend?: boolean;
+    /** Primary-tree signing requires this or skipSpendPreflight: true. */
+    preflight?: { policy: unknown; attempt: unknown; priorAttempts?: unknown[] };
+    skipSpendPreflight?: boolean;
+    /** Test only; requires __unsafeTestOnly: true. Always rejected on Mainnet. */
+    testSalt?: Uint8Array | string;
+    __unsafeTestOnly?: boolean;
+}
+/** Sign with a caller-chosen leaf. options.leafStore is required and records the leaf before signing. testSalt requires __unsafeTestOnly: true and is never accepted on Mainnet.
+ * Each tree must have exactly one signer, because the key-value store is not atomic across browser tabs or machines. */
+export function signV3XmssRaw(tree: V3XmssTree, leafIndex: number, msgFull: Uint8Array | string, options: { leafStore: V3XmssLeafStore; programId?: string; elfSha256?: string; format?: V3XmssFormat; chainNextLeaf?: number; chainUsedBitmap?: V3XmssChainBitmap; spend?: boolean; preflight?: V3XmssSignRequest["preflight"]; skipSpendPreflight?: boolean; testSalt?: Uint8Array | string; __unsafeTestOnly?: boolean }): Uint8Array;
+export function verifyV3Xmss(sig: Uint8Array | string, a: { programId: Uint8Array | string; vault: Uint8Array | string; treeDomain: number; leafIndex: number; msgFull: Uint8Array | string; expectedRoot: Uint8Array | string; format?: V3XmssFormat }): boolean;
+/** Pluggable local used-leaf record. markUsed must persist before it returns. */
+export interface V3XmssLeafStore { kind?: string; getUsed(treeId: string): number[]; markUsed(treeId: string, leaf: number): void; }
+/** TEST-ONLY: in-memory records are lost on exit. Requires explicit opt-in. Always refused for Mainnet programs and Mainnet ELFs. Use a persistent store for real keys. */
+export function createTestOnlyMemoryLeafStore(options: { ephemeral: true; ephemeralUnsafe?: boolean } | { ephemeral?: boolean; ephemeralUnsafe: true }): V3XmssLeafStore;
+/** @deprecated Test-only alias of createTestOnlyMemoryLeafStore. */
+export function createMemoryLeafStore(options: { ephemeral: true; ephemeralUnsafe?: boolean } | { ephemeral?: boolean; ephemeralUnsafe: true }): V3XmssLeafStore;
+/** Each tree must have exactly one signer: this key-value store is not atomic across browser tabs or machines. */
+export function createKeyValueLeafStore(storage: { getItem(k: string): string | null; setItem(k: string, v: string): void }, prefix?: string): V3XmssLeafStore;
+export function createNodeFileLeafStore(nodeFs: unknown, filePath: string): V3XmssLeafStore;
+export function preflightV3XmssSpend(preflight: { policy: unknown; attempt: unknown; priorAttempts?: unknown[] }): { ok: boolean; errorName: string | null; errorCode: number | null; rule: string | null; reason: string | null };
+/** Each tree must have exactly one signer, because the key-value store is not atomic across browser tabs or machines.
+ * Every primary-tree sign() call requires chainNextLeaf and either preflight or skipSpendPreflight: true. */
+export function createV3XmssSigner(a: { tree: V3XmssTree; programId?: string; elfSha256?: string; cluster?: string; /** Required. There is no default leaf store. */ leafStore: V3XmssLeafStore; format?: V3XmssFormat }): {
+    treeId: string;
+    format: V3XmssFormat;
+    usedLeaves(chainUsedBitmap?: V3XmssChainBitmap): number[];
+    nextSequentialLeaf(chainNextLeaf: number): number;
+    sign(req: V3XmssSignRequest): { signature: Uint8Array; leafIndex: number; format: V3XmssFormat; treeId: string };
+};
 export const V3_VAULT_STATE_LEN: 480;
 export const V3_TOMBSTONE_STATE_LEN: 80;
 import { MAINNET_V3_PROGRAM_ID } from "./constants.mjs";

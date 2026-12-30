@@ -58,7 +58,31 @@ export {
 export const V3_TOMBSTONE_SEED = "QSTOMB22";
 export const V3_VAULT_AUTH_SEED = "QSVAULTAUTH";
 export const V3_SYSVAR_INSTRUCTIONS = "Sysvar1nstructions1111111111111111111111111";
-export const V3_XMSS_SIG_LEN = 752; // 560 B WOTS+ + 192 B depth-6 auth path
+// Salted XMSS signature used by deployed v3 (Mainnet G23M..., Devnet Hqtpsu..., ELF SHA-256 430ef59c...391fcf):
+// salt(16) || WOTS+(560) || depth-6 auth path(192) = 768 B.
+export const V3_XMSS_SIG_LEN = 768;
+// Older unsalted layout (WOTS+(560) || auth path(192)) used by v2.3.1 Mainnet 7VJJ... (ELF SHA-256 ee6bff60...f802).
+export const V3_XMSS_SIG_LEN_LEGACY = 752;
+export {
+  V3_XMSS_SALT_LEN,
+  V3_XMSS_FORMAT_SALTED_768,
+  V3_XMSS_FORMAT_LEGACY_752,
+  v3XmssFormatForProgram,
+  v3XmssSigLenForFormat,
+  deriveV3XmssTree,
+  signV3XmssRaw,
+  verifyV3Xmss,
+  createV3XmssSigner,
+  createMemoryLeafStore,
+  createTestOnlyMemoryLeafStore,
+  decodeV3XmssTombstoneBitmaps,
+  V3_XMSS_TOMBSTONE_KILL_BITMAP_OFFSET,
+  V3_XMSS_TOMBSTONE_VOUCHER_BITMAP_OFFSET,
+  createKeyValueLeafStore,
+  createNodeFileLeafStore,
+  preflightV3XmssSpend,
+} from "./src/v3-xmss.mjs";
+import { v3XmssFormatForProgram, v3XmssSigLenForFormat } from "./src/v3-xmss.mjs";
 export const V3_VAULT_STATE_LEN = 480;
 export const V3_TOMBSTONE_STATE_LEN = 80;
 
@@ -190,13 +214,18 @@ export function buildV3ExecuteRotationIx(a) {
   return ix([meta(a.vault, false, true, "vault")], buildV3ExecuteRotationData(), a.programId);
 }
 
+// Expected XMSS length follows the target program: v3 -> 768 salted, v2.3.1 -> 752 legacy.
+// a.legacyUnsalted752 === true forces the legacy length explicitly.
 function xmssSig(a, label) {
-  const s = bytesOf(a.xmssSignature, V3_XMSS_SIG_LEN, label || "xmssSignature");
-  return s;
+  let expected = V3_XMSS_SIG_LEN;
+  if (a.legacyUnsalted752 === true) expected = V3_XMSS_SIG_LEN_LEGACY;
+  else if (a.programId !== undefined && a.programId !== null) expected = v3XmssSigLenForFormat(v3XmssFormatForProgram({ programId: a.programId }));
+  else if (a.elfSha256 !== undefined && a.elfSha256 !== null) expected = v3XmssSigLenForFormat(v3XmssFormatForProgram({ elfSha256: a.elfSha256 }));
+  return bytesOf(a.xmssSignature, expected, label || "xmssSignature");
 }
 
 // ---------------- 0x11 kill switch ----------------
-// Data: leaf_index(1) | expected_epoch(8) | wots_sig(560) | auth_path(192) = 761 B
+// Data: leaf_index(1) | expected_epoch(8) | sig_768 = 777 B (legacy 752 -> 761 B)
 export function buildV3KillSwitchData(a) {
   a = opt(a);
   return concatBytes(new Uint8Array([IX_WOTS_KILL_SWITCH]), u8(a.leafIndex, "leafIndex"), u64le(a.expectedEpoch, "expectedEpoch"), xmssSig(a));
@@ -208,7 +237,7 @@ export function buildV3KillSwitchIx(a) {
 }
 
 // ---------------- 0x17 unfreeze / recover ----------------
-// Data: leaf_index(1) | expected_epoch(8) | new_primary_vid(1) | new_primary_pkh(32) | sig_752 = 794 B
+// Data: leaf_index(1) | expected_epoch(8) | new_primary_vid(1) | new_primary_pkh(32) | sig_768 = 810 B (legacy 752 -> 794 B)
 export function buildV3UnfreezeRecoverData(a) {
   a = opt(a);
   assertV3ActiveVerifierId(a.newPrimaryVerifierId, "newPrimaryVerifierId");
@@ -255,7 +284,7 @@ export function buildV3InitTombstoneIx(a) {
 }
 
 // ---------------- 0x16 heist voucher ----------------
-// Data: leaf_index(1) | voucher_id(8) | expiry_slot(8) | amount(8) | clue_hash(32) | sig_752 = 809 B
+// Data: leaf_index(1) | voucher_id(8) | expiry_slot(8) | amount(8) | clue_hash(32) | sig_768 = 825 B (legacy 752 -> 809 B)
 export function buildV3RedeemHeistVoucherData(a) {
   a = opt(a);
   return concatBytes(new Uint8Array([IX_REDEEM_HEIST_VOUCHER]), u8(a.leafIndex, "leafIndex"), u64le(a.voucherId, "voucherId"), u64le(a.expirySlot, "expirySlot"), u64le(a.amount, "amount"), bytesOf(a.clueHash, 32, "clueHash"), xmssSig(a));
@@ -360,7 +389,7 @@ export function buildV3JupiterSwapIx(a) {
 }
 
 // ---------------- 0x1e token voucher claim ----------------
-// Data: leaf_index(1) | amount(8) | sig_752 = 761 B
+// Data: leaf_index(1) | amount(8) | sig_768 = 777 B (legacy 752 -> 761 B)
 export function buildV3TokenVoucherClaimData(a) {
   a = opt(a);
   return concatBytes(new Uint8Array([IX_TOKEN_VOUCHER_CLAIM]), u8(a.leafIndex, "leafIndex"), u64le(a.amount, "amount"), xmssSig(a));

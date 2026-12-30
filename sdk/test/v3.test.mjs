@@ -17,7 +17,7 @@ const VAULT = "4TkF89QmsxWDSZgXp3r7K1hu43utKCVeVhJEMAsYrctR";
 const DEST = "GfzxVs55ifvXkzBEk9sjT4vo8Zccekk9q8SZk56dLjxy";
 const H32 = "11".repeat(32);
 const SIG = new Uint8Array(8).fill(7);
-const XMSS = new Uint8Array(752).fill(3);
+const XMSS = new Uint8Array(768).fill(3); // salted v3 XMSS signature (legacy 752 is opt-in)
 
 test("v3 mainnet constants", () => {
   assert.equal(sdk.MAINNET_V3_PROGRAM_ID, "G23Mrtrfh6KZGwHFALrZavwtYdwd5oQ4JWH9dVrkkRZa");
@@ -110,11 +110,11 @@ test("v3 instruction data layouts", () => {
   assert.deepEqual([...v3.buildV3InitTombstoneData()], [0x15]);
 
   const kill = v3.buildV3KillSwitchData({ leafIndex: 4, expectedEpoch: 1n, xmssSignature: XMSS });
-  assert.equal(kill.length, 1 + 761);
+  assert.equal(kill.length, 1 + 777);
   assert.equal(kill[0], 0x11);
 
   const unf = v3.buildV3UnfreezeRecoverData({ leafIndex: 5, expectedEpoch: 1n, newPrimaryVerifierId: 0, newPrimaryPkHash: H32, xmssSignature: XMSS });
-  assert.equal(unf.length, 1 + 794);
+  assert.equal(unf.length, 1 + 810);
   assert.equal(unf[0], 0x17);
 
   const seal = v3.buildV3BatchSealData({ batchRoot: H32, batchCap: 100n, slotExpiry: 200n, numLeaves: 3, expectedNonce: 9n, signature: SIG });
@@ -129,7 +129,7 @@ test("v3 instruction data layouts", () => {
   assert.equal(leaf[1 + 41], 2);
 
   const voucher = v3.buildV3RedeemHeistVoucherData({ leafIndex: 1, voucherId: 2n, expirySlot: 3n, amount: 4n, clueHash: H32, xmssSignature: XMSS });
-  assert.equal(voucher.length, 1 + 809);
+  assert.equal(voucher.length, 1 + 825);
   assert.equal(voucher[0], 0x16);
 
   const stake = v3.buildV3StakeActionData({ subOp: 3, expectedNonce: 1n, amount: 2n, signature: SIG });
@@ -152,7 +152,7 @@ test("v3 instruction data layouts", () => {
   assert.equal(fin.length, 1 + 9 + SIG.length);
 
   const tv = v3.buildV3TokenVoucherClaimData({ leafIndex: 2, amount: 50n, xmssSignature: XMSS });
-  assert.equal(tv.length, 1 + 761);
+  assert.equal(tv.length, 1 + 777);
   assert.equal(tv[0], 0x1e);
 
   const guard = v3.buildV3ConfigGuardianData({ guardian: DEST, wdTimelockSecs: 86400, expectedNonce: 1n, signature: SIG });
@@ -168,7 +168,7 @@ test("v3 instruction data layouts", () => {
   assert.deepEqual([...v3.buildV3GuardianCancelData({ alsoFreeze: true })], [0x21, 1]);
   assert.deepEqual([...v3.buildV3GuardianCancelData({})], [0x21, 0]);
 
-  assert.throws(() => v3.buildV3KillSwitchData({ leafIndex: 1, expectedEpoch: 1, xmssSignature: new Uint8Array(10) }), /752/);
+  assert.throws(() => v3.buildV3KillSwitchData({ leafIndex: 1, expectedEpoch: 1, xmssSignature: new Uint8Array(10) }), /768/);
 });
 
 test("v3 instruction objects target immutable mainnet v3 and canonical PDAs", () => {
