@@ -142,8 +142,8 @@ c2d4be8526a961afb20e30de39f1b1c3bbf26f47dcea4b023799d467e703d7e3  sdk/solana-v2-
 cc5f766b5a1432b82c18b50c4206ba2fa868692c2d8603ba90824269a85da0a4  sdk/test/vectors/solpq-pq-vectors.json
 e356f920d90654435125b2464b21e6e6a14e831f6ae1808e11531d90305161c9  sdk/test/vectors/solpq-sizes.json
 332bc9d86ecb85739c98d856a79aab8208536d83c753bf2ed61c23489ab58e15  sdk/test/vectors/solpq-wires.json
-3a5d178d99a9b4613d9e9d12eec34bcdfeb72de1223303d3a3b1209234d16f5e  docs/pq-self-check-report.json
-effe103aba00f8ea86cdc83983e2526d424c7de7d43425db3cbb19950ed240b0  docs/pq-self-check-report.md
+224911847f3f9023827a10bb3643a68b766423e38a1620c5b372dabc376ac60f  docs/pq-self-check-report.json
+fcfd8e15017050cbdbac976e1179e7116eaeda303c335ff38e2a323427667671  docs/pq-self-check-report.md
 99d38a398e551624ab83a75ab05111e4d0a9632172bd44f02c6c6e61039a324a  scripts/pq-self-check.mjs
 a8454f51f0cec0c5d60c73a20e9d4674702323ede343a9754d25a9ecc1574199  sdk/bin/qubitstead-pq-check.mjs
 a8c34d5685276f879c5856c8bcbff376f0388b34f6d199449b4edcf06b134ff6  sdk/test/pq-self-check.test.mjs

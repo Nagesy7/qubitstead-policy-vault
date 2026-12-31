@@ -12,13 +12,19 @@
     "url": "https://solpq.xyz"
   },
   "scannedPath": ".",
-  "commit": "d9c4f6b5ae76dbd1aed1c1b39ee55cc185dc9871",
-  "timestamp": "2026-12-31T22:03:40.840Z",
+  "commit": "ea05a2bba3cfcf8c15db085dfa1c0204648c7e37",
+  "timestamp": "2026-12-31T22:37:12.019Z",
+  "execution": {
+    "mode": "trusted-repo",
+    "note": "Runtime mode: --trust-repo; the scanned repository is trusted, so its configuration and modules may be loaded."
+  },
   "config": null,
   "filesScanned": 52,
   "summary": "Verified checks: 4/4 passed; Source heuristics: 5 no issue found, 0 flagged, 0 skipped",
   "verifiedChecks": {
     "passed": 4,
+    "failed": 0,
+    "skipped": 0,
     "total": 4
   },
   "sourceHeuristics": {
@@ -27,7 +33,8 @@
     "skipped": 0
   },
   "counts": {
-    "pass": 9,
+    "pass": 4,
+    "no-issue": 5,
     "fail": 0,
     "warn": 0,
     "skipped": 0,
@@ -38,7 +45,7 @@
       "id": "size-limits",
       "title": "Transaction size limits",
       "kind": "source heuristic",
-      "status": "pass",
+      "status": "no-issue",
       "summary": "3 use(s) of the 1,232 B limit found, each in a version-dependent branch, a dispatched function or a version-keyed limit. Larger limit value(s) found: 8,192 B and 12,288 B.",
       "evidence": [
         {
@@ -335,7 +342,7 @@
       "id": "off-curve-addresses",
       "title": "Off-curve PDA/ATA handling",
       "kind": "source heuristic",
-      "status": "pass",
+      "status": "no-issue",
       "summary": "Found PDA/ATA derivation and code referring to off-curve values. No check rejecting off-curve addresses was found; 5 curve check(s) are used for PDA derivation, typed-signer bump search or address classification.",
       "evidence": [
         {
@@ -407,7 +414,7 @@
       "id": "signature-abstraction",
       "title": "Signature abstraction (no fixed 64-byte assumption)",
       "kind": "source heuristic",
-      "status": "pass",
+      "status": "no-issue",
       "summary": "Scheme-dependent signature handling found in 13 function(s); no unscoped fixed 64-byte signature assumption was found. 12 fixed 64-byte site(s) are explicitly tied to Ed25519, a selected scheme or a version-specific path.",
       "evidence": [
         {
@@ -502,7 +509,7 @@
       "id": "modern-sdk",
       "title": "SDK generation in use",
       "kind": "source heuristic",
-      "status": "pass",
+      "status": "no-issue",
       "summary": "No @solana/kit or web3.js dependency or import found. Wire-prefix handling with 0x81/0x82 found in 2 place(s); this is a source heuristic only.",
       "evidence": [
         {
@@ -702,7 +709,7 @@
       "id": "wire-version-detection",
       "title": "Wire version detection",
       "kind": "source heuristic",
-      "status": "pass",
+      "status": "no-issue",
       "summary": "6 bit-mask version detection site(s) found; each is connected to transaction header parsing.",
       "evidence": [
         {
@@ -796,7 +803,7 @@
     "Test, fixture, docs, vendor, build and dependency folders are skipped, as are *.test.*, *.spec.* and *.d.ts files and lines marked 'pq-self-check-ignore'.",
     "The round-trip, 12 KiB and malformed-prefix checks run only when a decoder and encoder (or, for malformed prefixes, a size check) are configured or auto-detected. They show how the configured reader handles the saved wires; they do not prove the reader is correct for every transaction.",
     "The ML-DSA-44 check verifies public vectors with the configured ML-DSA-44 module, or reports an informational round trip with the installed @noble/post-quantum library. A library-only result shows whether the library works, not that the project uses it, and is not counted.",
-    "The tool runs configured project modules inside its own Node process. Run it only on code you trust.",
+    "By default the tool only scans source text. With --trust-repo, or with an explicit --decoder, --size-check or --mldsa module, it runs project modules inside its own Node process. Use those options only on code you trust.",
     "Results are self-reported. The independent index is SolPQ (https://solpq.xyz)."
   ]
 }
