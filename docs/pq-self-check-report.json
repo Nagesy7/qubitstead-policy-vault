@@ -1,0 +1,802 @@
+{
+  "tool": {
+    "name": "qubitstead-pq-check",
+    "version": "1.0.0"
+  },
+  "kind": "self-check",
+  "selfReported": true,
+  "reproducible": true,
+  "reviewStatus": "Developer-reviewed, not independently audited",
+  "independentIndex": {
+    "name": "SolPQ",
+    "url": "https://solpq.xyz"
+  },
+  "scannedPath": ".",
+  "commit": "d9c4f6b5ae76dbd1aed1c1b39ee55cc185dc9871",
+  "timestamp": "2026-12-31T22:03:40.840Z",
+  "config": null,
+  "filesScanned": 52,
+  "summary": "Verified checks: 4/4 passed; Source heuristics: 5 no issue found, 0 flagged, 0 skipped",
+  "verifiedChecks": {
+    "passed": 4,
+    "total": 4
+  },
+  "sourceHeuristics": {
+    "noIssueFound": 5,
+    "flagged": 0,
+    "skipped": 0
+  },
+  "counts": {
+    "pass": 9,
+    "fail": 0,
+    "warn": 0,
+    "skipped": 0,
+    "info": 0
+  },
+  "checks": [
+    {
+      "id": "size-limits",
+      "title": "Transaction size limits",
+      "kind": "source heuristic",
+      "status": "pass",
+      "summary": "3 use(s) of the 1,232 B limit found, each in a version-dependent branch, a dispatched function or a version-keyed limit. Larger limit value(s) found: 8,192 B and 12,288 B.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs:171",
+          "snippet": "let limit = LEGACY_PACKET_BYTES;",
+          "basis": "version-keyed limit function"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:174",
+          "snippet": "if (opts.strictMtu) limit = Math.min(limit, V2_EDGENET_MTU_BYTES);",
+          "basis": "version-dependent branch"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:335",
+          "snippet": "if (bytes.length > LEGACY_PACKET_BYTES) {",
+          "basis": "function reached through version-dependent dispatch"
+        },
+        {
+          "location": "sdk/pq-expansion-core.mjs:50",
+          "snippet": "export const SOLANA_V2_TX_MTU = 8192;",
+          "bytes": 8192
+        },
+        {
+          "location": "sdk/pq-expansion-core.mjs:52",
+          "snippet": "export const SOLANA_V2_TX_TARGET_MTU = 12288;",
+          "bytes": 12288
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:8",
+          "snippet": "export const V2_EDGENET_MTU_BYTES = 8192;",
+          "bytes": 8192
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:9",
+          "snippet": "export const V2_MAX_BYTES = 12288; // 12 KiB limit, only with { profile: \"simd-0791\" }",
+          "bytes": 12288
+        },
+        {
+          "location": "sdk/solpq-mldsa44-verifier.mjs:13",
+          "snippet": "const MAX_12KIB_WIRE_BYTES = 12288;",
+          "bytes": 12288
+        }
+      ],
+      "fix": null,
+      "details": {
+        "declaredConstants": [
+          {
+            "location": "scripts/ci-size-gate.mjs:13",
+            "snippet": "const SOLANA_TX_MTU = 1232;"
+          },
+          {
+            "location": "sdk/pq-expansion-core.mjs:48",
+            "snippet": "export const SOLANA_TX_MTU = 1232;"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:16",
+            "snippet": "export const LEGACY_PACKET_BYTES = 1232; // packet limit for legacy and v0"
+          }
+        ],
+        "versionAwareUses": [
+          {
+            "location": "sdk/solana-v2-decoder.mjs:171",
+            "snippet": "let limit = LEGACY_PACKET_BYTES;",
+            "basis": "version-keyed limit function"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:174",
+            "snippet": "if (opts.strictMtu) limit = Math.min(limit, V2_EDGENET_MTU_BYTES);",
+            "basis": "version-dependent branch"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:335",
+            "snippet": "if (bytes.length > LEGACY_PACKET_BYTES) {",
+            "basis": "function reached through version-dependent dispatch"
+          }
+        ],
+        "largerLimits": [
+          {
+            "location": "sdk/pq-expansion-core.mjs:50",
+            "snippet": "export const SOLANA_V2_TX_MTU = 8192;",
+            "bytes": 8192
+          },
+          {
+            "location": "sdk/pq-expansion-core.mjs:52",
+            "snippet": "export const SOLANA_V2_TX_TARGET_MTU = 12288;",
+            "bytes": 12288
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:8",
+            "snippet": "export const V2_EDGENET_MTU_BYTES = 8192;",
+            "bytes": 8192
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:9",
+            "snippet": "export const V2_MAX_BYTES = 12288; // 12 KiB limit, only with { profile: \"simd-0791\" }",
+            "bytes": 12288
+          },
+          {
+            "location": "sdk/solpq-mldsa44-verifier.mjs:13",
+            "snippet": "const MAX_12KIB_WIRE_BYTES = 12288;",
+            "bytes": 12288
+          }
+        ]
+      }
+    },
+    {
+      "id": "v2-round-trip",
+      "title": "V2 reader round trip",
+      "kind": "runtime",
+      "status": "pass",
+      "summary": "7/7 saved wires round-tripped byte for byte (4/4 V2).",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs",
+          "snippet": "decode=decodeSolanaTransaction, encode=encodeSolanaTransaction"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "reader": "sdk/solana-v2-decoder.mjs",
+        "vectors": [
+          {
+            "vector": "wires#1",
+            "format": "legacy",
+            "bytes": 215,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#2",
+            "format": "v0",
+            "bytes": 599,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#3",
+            "format": "v1",
+            "bytes": 1019,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#4",
+            "format": "v2",
+            "bytes": 3898,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#5",
+            "format": "v2",
+            "bytes": 3906,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#6",
+            "format": "v2",
+            "bytes": 4013,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "wires#7",
+            "format": "v2",
+            "bytes": 8192,
+            "ok": true,
+            "note": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "simd-0791-12k",
+      "title": "12 KiB probes (SIMD-0791 profile)",
+      "kind": "runtime",
+      "status": "pass",
+      "summary": "3/3 12,288 B V2 fixtures round-tripped with { profile: \"simd-0791\" }.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs",
+          "snippet": "decode/encode called with { profile: \"simd-0791\" }"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "probes": [
+          {
+            "vector": "sizes#3",
+            "signers": 1,
+            "bytes": 12288,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "sizes#4",
+            "signers": 2,
+            "bytes": 12288,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "sizes#5",
+            "signers": 3,
+            "bytes": 12288,
+            "ok": true,
+            "note": ""
+          }
+        ],
+        "defaultProfile": [
+          {
+            "vector": "sizes#3",
+            "acceptedByDefault": false
+          },
+          {
+            "vector": "sizes#4",
+            "acceptedByDefault": false
+          },
+          {
+            "vector": "sizes#5",
+            "acceptedByDefault": false
+          }
+        ],
+        "note": "Default-profile results are informational: readers may accept 12,288 B by default or only with the profile."
+      }
+    },
+    {
+      "id": "mldsa44-round-trip",
+      "title": "ML-DSA-44 sign and verify round trip",
+      "kind": "runtime",
+      "status": "pass",
+      "summary": "Project ML-DSA-44 verifier: 6/6 public PQ vectors gave the expected result; deterministic re-sign matched the saved wire.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-mldsa44.mjs",
+          "snippet": "verify=verifyTransactionV2, resign=resignTransactionV2"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "mode": "project module",
+        "vectors": [
+          {
+            "vector": "mldsa44_single_v2",
+            "expected": "verify",
+            "bytes": 3902,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "mldsa44_two_signer_12kib",
+            "expected": "verify",
+            "bytes": 8730,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "mixed_ed25519_mldsa44_v2",
+            "expected": "verify",
+            "bytes": 4017,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "mldsa44_forged_signature",
+            "expected": "reject",
+            "bytes": 3902,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "mldsa44_tampered_message",
+            "expected": "reject",
+            "bytes": 3902,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "mldsa44_wrong_pubkey",
+            "expected": "reject",
+            "bytes": 3902,
+            "ok": true,
+            "note": ""
+          }
+        ],
+        "resign": {
+          "vector": "mldsa44_single_v2",
+          "identical": true
+        }
+      }
+    },
+    {
+      "id": "off-curve-addresses",
+      "title": "Off-curve PDA/ATA handling",
+      "kind": "source heuristic",
+      "status": "pass",
+      "summary": "Found PDA/ATA derivation and code referring to off-curve values. No check rejecting off-curve addresses was found; 5 curve check(s) are used for PDA derivation, typed-signer bump search or address classification.",
+      "evidence": [
+        {
+          "location": "sdk/pda.mjs:46",
+          "snippet": "export function findProgramAddress(seeds, programId = POLICY_VAULT_PROGRAM_ID) {"
+        },
+        {
+          "location": "sdk/pda.mjs:63",
+          "snippet": "const found = findProgramAddress([utf8(VAULT_SEED_PREFIX), seed], programId);"
+        },
+        {
+          "location": "sdk/pda.mjs:69",
+          "snippet": "const found = findProgramAddress([utf8(NOTE_SEED_PREFIX), c], programId);"
+        },
+        {
+          "location": "sdk/pda.mjs:73",
+          "snippet": "export function createProgramAddress(seeds, programId = POLICY_VAULT_PROGRAM_ID) {"
+        },
+        {
+          "location": "sdk/pq-expansion-core.mjs:229",
+          "snippet": "export async function findProgramAddress(seeds, programIdB58) {"
+        },
+        {
+          "location": "scripts/verify-vault-ci.mjs:58",
+          "snippet": "const offCurveOrProgram = executable || !onEd25519Curve || (!isSystemWallet && exists);"
+        },
+        {
+          "location": "scripts/verify-vault-ci.mjs:60",
+          "snippet": "const grade = immutable ? 'A+' : (exists && offCurveOrProgram) ? 'A' : (!exists && !onEd25519Curve) ? 'B' : 'C';"
+        },
+        {
+          "location": "scripts/verify-vault-ci.mjs:56",
+          "snippet": "const onEd25519Curve = isOnEd25519Curve(address);"
+        },
+        {
+          "location": "sdk/pda.mjs:54",
+          "snippet": "if (!isOnEd25519Curve(cand)) {"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "rejectedOffCurveSites": 0,
+        "unclassifiedCurveUses": 0,
+        "exemptCurveUses": [
+          {
+            "location": "scripts/verify-vault-ci.mjs:56",
+            "snippet": "const onEd25519Curve = isOnEd25519Curve(address);"
+          },
+          {
+            "location": "sdk/pda.mjs:54",
+            "snippet": "if (!isOnEd25519Curve(cand)) {"
+          },
+          {
+            "location": "sdk/pda.mjs:77",
+            "snippet": "if (isOnEd25519Curve(cand)) throw new Error(\"invalid seeds: address is on the ed25519 curve\");"
+          },
+          {
+            "location": "sdk/pq-expansion-core.mjs:235",
+            "snippet": "if (!isOnCurve(h)) return { address: h, bump, base58: encodeBase58(h) };"
+          },
+          {
+            "location": "sdk/solana-v2-mldsa44.mjs:75",
+            "snippet": "if (!isOnEd25519Curve(addressBytes)) {"
+          }
+        ]
+      }
+    },
+    {
+      "id": "signature-abstraction",
+      "title": "Signature abstraction (no fixed 64-byte assumption)",
+      "kind": "source heuristic",
+      "status": "pass",
+      "summary": "Scheme-dependent signature handling found in 13 function(s); no unscoped fixed 64-byte signature assumption was found. 12 fixed 64-byte site(s) are explicitly tied to Ed25519, a selected scheme or a version-specific path.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs:288",
+          "snippet": "const schemeByte = bytes[off++];"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:516",
+          "snippet": "if (format === \"v1\" && slot.scheme !== \"ed25519\") throw new Error(\"V1 signatures must be Ed25519\");"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:328",
+          "snippet": "pqSigners: signatures.filter((s) => s.scheme === \"ml-dsa-44\").length,"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:329",
+          "snippet": "ed25519Signers: signatures.filter((s) => s.scheme === \"ed25519\").length,"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:541",
+          "snippet": "if (slot.scheme !== \"ed25519\") throw new Error(\"Legacy/V0 signatures must be Ed25519\");"
+        },
+        {
+          "location": "sdk/presign-firewall.mjs:276",
+          "snippet": "for (let i = 0; i < nSig; i++) signatures.push(r.take(64).slice());"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:277",
+          "snippet": "if (off + requiredSignatures * ED25519_SIG_LEN !== bytes.length) {"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:281",
+          "snippet": "const sig = bytes.slice(off, off + ED25519_SIG_LEN);"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:282",
+          "snippet": "off += ED25519_SIG_LEN;"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:290",
+          "snippet": "if (off + ED25519_SIG_LEN > bytes.length) throw new Error(\"Truncated V2 Ed25519 signature\");"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "unscopedFixedSignatureSites": 0,
+        "scopedFixedSignatureSites": [
+          {
+            "location": "sdk/presign-firewall.mjs:276",
+            "snippet": "for (let i = 0; i < nSig; i++) signatures.push(r.take(64).slice());"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:277",
+            "snippet": "if (off + requiredSignatures * ED25519_SIG_LEN !== bytes.length) {"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:281",
+            "snippet": "const sig = bytes.slice(off, off + ED25519_SIG_LEN);"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:282",
+            "snippet": "off += ED25519_SIG_LEN;"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:290",
+            "snippet": "if (off + ED25519_SIG_LEN > bytes.length) throw new Error(\"Truncated V2 Ed25519 signature\");"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:291",
+            "snippet": "const sig = bytes.slice(off, off + ED25519_SIG_LEN);"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:292",
+            "snippet": "off += ED25519_SIG_LEN;"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:341",
+            "snippet": "if (sigCount.value === 0 || off + sigCount.value * ED25519_SIG_LEN > bytes.length) {"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:346",
+            "snippet": "const sig = bytes.slice(off, off + ED25519_SIG_LEN);"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:347",
+            "snippet": "off += ED25519_SIG_LEN;"
+          }
+        ]
+      }
+    },
+    {
+      "id": "modern-sdk",
+      "title": "SDK generation in use",
+      "kind": "source heuristic",
+      "status": "pass",
+      "summary": "No @solana/kit or web3.js dependency or import found. Wire-prefix handling with 0x81/0x82 found in 2 place(s); this is a source heuristic only.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs:217",
+          "snippet": "if (rawBytes[0] !== 0x81 && rawBytes[0] !== 0x82) return \"legacy\";"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:223",
+          "snippet": "return rawBytes[0] === 0x81 ? 1 : 2;"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "kitDependencies": [],
+        "web3Dependencies": [],
+        "kitImports": [],
+        "legacyWeb3Imports": [],
+        "wireVersionHandling": [
+          {
+            "location": "sdk/solana-v2-decoder.mjs:217",
+            "snippet": "if (rawBytes[0] !== 0x81 && rawBytes[0] !== 0x82) return \"legacy\";"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:223",
+            "snippet": "return rawBytes[0] === 0x81 ? 1 : 2;"
+          }
+        ]
+      }
+    },
+    {
+      "id": "malformed-prefixes",
+      "title": "Malformed wire prefixes",
+      "kind": "runtime",
+      "status": "pass",
+      "summary": "18/18 malformed-prefix vectors were rejected under the default and SIMD-0791 profiles. 3,000 B 0x81 0x01 probe: classified as legacy, limit 1,232 B, rejected.",
+      "evidence": [
+        {
+          "location": "sdk/solana-v2-decoder.mjs",
+          "snippet": "decode=decodeSolanaTransaction"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "vectors": [
+          {
+            "vector": "legacy transaction with 0x81 0x01 prefix",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "legacy transaction with 0x82 0x01 prefix",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v0 transaction with 0x81 0x01 prefix",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v0 transaction with 0x82 0x01 prefix",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "zero-filled bytes starting 0x81 0x01",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "unsupported prefix 0x80 before a valid header",
+            "bytes": 3898,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "unsupported prefix 0x83 before a valid header",
+            "bytes": 3898,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "unsupported prefix 0xff before a valid header",
+            "bytes": 3898,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "truncated v1 header",
+            "bytes": 41,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "truncated v2 header",
+            "bytes": 41,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v1 header with no required signatures",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v2 header with too many required signatures",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v1 header with read-only fee payer",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v2 header with unknown config bit",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v1 header with half of priority fee config",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v2 header with too many instructions",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v1 header with no addresses",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          },
+          {
+            "vector": "v2 header with too many read-only non-signers",
+            "bytes": 3000,
+            "rejected": true,
+            "ok": true,
+            "note": ""
+          }
+        ],
+        "probes": [
+          {
+            "profile": "default",
+            "bytes": 3000,
+            "prefix": "0x81 0x01",
+            "version": "legacy",
+            "limit": 1232,
+            "rejected": true,
+            "ok": true,
+            "notes": []
+          },
+          {
+            "profile": "simd-0791",
+            "bytes": 3000,
+            "prefix": "0x81 0x01",
+            "version": "legacy",
+            "limit": 1232,
+            "rejected": true,
+            "ok": true,
+            "notes": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "wire-version-detection",
+      "title": "Wire version detection",
+      "kind": "source heuristic",
+      "status": "pass",
+      "summary": "6 bit-mask version detection site(s) found; each is connected to transaction header parsing.",
+      "evidence": [
+        {
+          "location": "sdk/presign-firewall.mjs:209",
+          "snippet": "if (first & 0x80) {"
+        },
+        {
+          "location": "sdk/presign-firewall.mjs:210",
+          "snippet": "const v = first & 0x7f;"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:355",
+          "snippet": "if ((bytes[off] & 0x80) !== 0) {"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:356",
+          "snippet": "const v = bytes[off++] & 0x7f;"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:448",
+          "snippet": "if ((bytes[0] & 0x80) !== 0) {"
+        },
+        {
+          "location": "sdk/solana-v2-decoder.mjs:449",
+          "snippet": "const version = bytes[0] & 0x7f;"
+        }
+      ],
+      "fix": null,
+      "details": {
+        "unparsedMaskSites": 0,
+        "headerParsedMaskSites": [
+          {
+            "location": "sdk/presign-firewall.mjs:209",
+            "snippet": "if (first & 0x80) {"
+          },
+          {
+            "location": "sdk/presign-firewall.mjs:210",
+            "snippet": "const v = first & 0x7f;"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:355",
+            "snippet": "if ((bytes[off] & 0x80) !== 0) {"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:356",
+            "snippet": "const v = bytes[off++] & 0x7f;"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:448",
+            "snippet": "if ((bytes[0] & 0x80) !== 0) {"
+          },
+          {
+            "location": "sdk/solana-v2-decoder.mjs:449",
+            "snippet": "const version = bytes[0] & 0x7f;"
+          }
+        ]
+      }
+    }
+  ],
+  "vectors": {
+    "malformedPrefixes": "sdk/test/vectors/malformed-prefixes.json (QubitStead regression vectors)",
+    "source": "https://github.com/vardekxyz/solana-pq-readiness/tree/main/compat",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 solana-pq-readiness contributors",
+    "files": [
+      {
+        "name": "solpq-wires.json",
+        "sha256": "332bc9d86ecb85739c98d856a79aab8208536d83c753bf2ed61c23489ab58e15"
+      },
+      {
+        "name": "solpq-sizes.json",
+        "sha256": "e356f920d90654435125b2464b21e6e6a14e831f6ae1808e11531d90305161c9"
+      },
+      {
+        "name": "solpq-pq-vectors.json",
+        "sha256": "cc5f766b5a1432b82c18b50c4206ba2fa868692c2d8603ba90824269a85da0a4"
+      },
+      {
+        "name": "malformed-prefixes.json",
+        "sha256": "25faa8e0e0f82c183df0d2abb135dc344134c41c661235f0669d0021479e6d88"
+      }
+    ]
+  },
+  "suppressionCount": 0,
+  "suppressions": [],
+  "commitScope": "parent",
+  "commitNote": "This report describes the tool commit, which is the parent of the commit that stores this report and its checksums.",
+  "limitations": [
+    "The size-limits, off-curve, signature, wire-version and SDK-generation checks inspect source text heuristically. They can miss limits or assumptions written in an unusual way, built at runtime, or hidden in generated or minified code, and they can flag code that is correct for legacy-only paths.",
+    "Only JavaScript and TypeScript source is scanned (.js, .mjs, .cjs, .jsx, .ts, .mts, .cts, .tsx). Rust, Go, Python and other languages are not checked.",
+    "Test, fixture, docs, vendor, build and dependency folders are skipped, as are *.test.*, *.spec.* and *.d.ts files and lines marked 'pq-self-check-ignore'.",
+    "The round-trip, 12 KiB and malformed-prefix checks run only when a decoder and encoder (or, for malformed prefixes, a size check) are configured or auto-detected. They show how the configured reader handles the saved wires; they do not prove the reader is correct for every transaction.",
+    "The ML-DSA-44 check verifies public vectors with the configured ML-DSA-44 module, or reports an informational round trip with the installed @noble/post-quantum library. A library-only result shows whether the library works, not that the project uses it, and is not counted.",
+    "The tool runs configured project modules inside its own Node process. Run it only on code you trust.",
+    "Results are self-reported. The independent index is SolPQ (https://solpq.xyz)."
+  ]
+}
