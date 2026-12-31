@@ -396,7 +396,7 @@ export function buildV3FinalizeHeirClaimIx(a) {
   return ix([meta(a.vault, false, true, "vault"), meta(tomb, false, true, "tombstone"), meta(V3_SYSVAR_INSTRUCTIONS, false, false, "sysvar")], buildV3FinalizeHeirClaimData(a), a.programId);
 }
 
-// ---------------- 0x1d jupiter swap (delegates to the audited 1.6.2 builder) ----------------
+// ---------------- 0x1d jupiter swap (delegates to the developer-reviewed 1.6.2 builder) ----------------
 export function buildV3JupiterSwapData(a) { return buildJupiterSwapData(a); }
 /**
  * 0x1d instruction. Accounts: [0] vault (w), [1] vault_auth PDA (w), [2] vault_in_ata (w), [3] vault_out_ata (w),
