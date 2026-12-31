@@ -51,7 +51,7 @@ export const LIMITATIONS = [
   "Test, fixture, docs, vendor, build and dependency folders are skipped, as are *.test.*, *.spec.* and *.d.ts files and lines marked 'pq-self-check-ignore'.",
   "The round-trip, 12 KiB and malformed-prefix checks run only when a decoder and encoder (or, for malformed prefixes, a size check) are configured or auto-detected. They show how the configured reader handles the saved wires; they do not prove the reader is correct for every transaction.",
   "The ML-DSA-44 check verifies public vectors with the configured ML-DSA-44 module, or reports an informational round trip with the installed @noble/post-quantum library. A library-only result shows whether the library works, not that the project uses it, and is not counted.",
-  "The tool runs configured project modules inside its own Node process. Run it only on code you trust.",
+  "By default the tool only scans source text. With --trust-repo, or with an explicit --decoder, --size-check or --mldsa module, it runs project modules inside its own Node process. Use those options only on code you trust.",
   "Results are self-reported. The independent index is SolPQ (https://solpq.xyz).",
 ];
 
@@ -324,7 +324,10 @@ export function validateConfig(cfg, origin) {
 
 // ---------------------------------------------------------------- adapter loading
 
-async function importModule(root, modPath) {
+const UNTRUSTED = "repo code not trusted; rerun with --trust-repo";
+
+async function importModule(root, modPath, allowed = false) {
+  if (allowed !== true) throw new Error(UNTRUSTED);
   const abs = path.isAbsolute(modPath) ? modPath : path.resolve(root, modPath);
   if (!fs.existsSync(abs)) throw new Error("module not found: " + modPath);
   return { abs, mod: await import(pathToFileURL(abs).href) };
@@ -1629,12 +1632,12 @@ async function check12k(adapter, vectors) {
     });
 }
 
-async function nobleAvailable(root) {
-  // Look in the scanned project (root and its first-level folders), then next to the tool.
-  const bases = [root, ...safeDirs(root).map((d) => path.join(root, d)), path.join(HERE, ".."), path.join(HERE, "..", "sdk")];
+async function nobleAvailable() {
+  // Resolve only from the tool itself and the SDK directory that belongs to the tool.
+  const bases = [fileURLToPath(import.meta.url), path.join(HERE, "..", "package.json"), path.join(HERE, "..", "sdk", "package.json")];
   for (const base of bases) {
     try {
-      const req = createRequire(path.join(base, "package.json"));
+      const req = createRequire(base);
       const mod = await import(pathToFileURL(req.resolve("@noble/post-quantum/ml-dsa.js")).href);
       if (mod.ml_dsa44) return mod.ml_dsa44;
     } catch { /* try next */ }
@@ -1646,13 +1649,13 @@ function isMissingNoble(message) {
   return /@noble\/(post-quantum|curves|hashes)/.test(message || "") && /Cannot find|not found|ERR_MODULE_NOT_FOUND/i.test(message || "");
 }
 
-async function checkMldsa(root, mldsa, vectors) {
+async function checkMldsa(mldsa, vectors) {
   const title = "ML-DSA-44 sign and verify round trip";
-  const ml = await nobleAvailable(root);
+  const ml = await nobleAvailable();
   if (!ml) {
     return mk("mldsa44-round-trip", title, "runtime", "skipped",
-      "@noble/post-quantum is not installed, so the ML-DSA-44 round trip was skipped (a skipped check is never a pass).",
-      { fix: "Install the optional library (npm install @noble/post-quantum) and run the self-check again." });
+      "@noble/post-quantum is not installed next to the tool, so the ML-DSA-44 round trip was skipped (a skipped check is never a pass).",
+      { fix: "Install the optional library next to the tool (npm install @noble/post-quantum) and run the self-check again." });
   }
   if (mldsa && mldsa.error && isMissingNoble(mldsa.error)) {
     return mk("mldsa44-round-trip", title, "runtime", "skipped",
@@ -2225,7 +2228,7 @@ function detailEvidence(c) {
 
 function resultLabel(c) {
   if (c.kind !== "runtime") {
-    if (c.status === "pass") return "no issue found (heuristic)";
+    if (c.status === "no-issue") return "no issue found (heuristic)";
     if (c.status === "fail") return "flagged (heuristic)";
     if (c.status === "warn") return "warning (heuristic)";
   }
@@ -2245,12 +2248,12 @@ const PARENT_NOTE = "This report describes the tool commit, which is the parent 
 
 // ---------------------------------------------------------------- runner
 
-async function loadDecoderAdapter(root, cfg, flags) {
+async function loadDecoderAdapter(root, cfg, flags, trust) {
   let spec = null;
   let auto = false;
   if (flags.decoder) spec = { module: flags.decoder, decode: flags.decode, encode: flags.encode, input: flags.input, output: flags.output };
-  else if (cfg && cfg.decoder) spec = { ...cfg.decoder };
-  else {
+  else if (trust && cfg && cfg.decoder) spec = { ...cfg.decoder };
+  else if (trust) {
     const found = AUTO_DECODERS.find((p) => fs.existsSync(path.join(root, p)));
     if (found) { spec = { module: found }; auto = true; }
   }
@@ -2258,7 +2261,7 @@ async function loadDecoderAdapter(root, cfg, flags) {
   if (flags.input !== undefined) spec.input = flags.input;
   if (flags.output !== undefined) spec.output = flags.output;
   try {
-    const { mod } = await importModule(root, spec.module);
+    const { mod } = await importModule(root, spec.module, Boolean(trust || flags.decoder));
     const decodeName = spec.decode || ["decodeSolanaTransaction", "decodeTransaction", "decode"].find((n) => typeof mod[n] === "function");
     const encodeName = spec.encode || ["encodeSolanaTransaction", "encodeTransaction", "encode"].find((n) => typeof mod[n] === "function");
     const decode = pickExport(mod, spec.decode, ["decodeSolanaTransaction", "decodeTransaction", "decode"]);
@@ -2275,18 +2278,18 @@ async function loadDecoderAdapter(root, cfg, flags) {
   }
 }
 
-async function loadSizeCheck(root, cfg, flags, decoder) {
-  let spec = cfg && cfg.sizeCheck ? { ...cfg.sizeCheck } : null;
+async function loadSizeCheck(root, cfg, flags, decoder, trust) {
+  let spec = trust && cfg && cfg.sizeCheck ? { ...cfg.sizeCheck } : null;
   if (flags["size-check"]) spec = { module: flags["size-check"], check: flags["size-check-export"] };
   let sdkStyle = false;
-  if (!spec && decoder && decoder.auto && decoder.module === "sdk/solana-v2-decoder.mjs" &&
+  if (!spec && trust && decoder && decoder.auto && decoder.module === "sdk/solana-v2-decoder.mjs" &&
       fs.existsSync(path.join(root, "sdk", "pq-expansion-core.mjs"))) {
     spec = { module: "sdk/pq-expansion-core.mjs", check: "checkTxBytes" };
     sdkStyle = true;
   }
   if (!spec) return null;
   try {
-    const { mod } = await importModule(root, spec.module);
+    const { mod } = await importModule(root, spec.module, Boolean(trust || flags["size-check"]));
     const names = ["checkSize", "checkTransactionSize", "checkWireSize", "check"];
     const name = spec.check || names.find((n) => typeof mod[n] === "function");
     const check = pickExport(mod, spec.check, names);
@@ -2297,24 +2300,30 @@ async function loadSizeCheck(root, cfg, flags, decoder) {
   }
 }
 
-async function loadMldsaAdapter(root, cfg, flags) {
+async function loadMldsaAdapter(root, cfg, flags, trust, decoder) {
   let spec = null;
   if (flags.mldsa) spec = { module: flags.mldsa };
-  else if (cfg && cfg.mldsa44) spec = cfg.mldsa44;
-  else {
+  else if (trust && cfg && cfg.mldsa44) spec = cfg.mldsa44;
+  else if (trust) {
     const auto = AUTO_MLDSA.find((p) => fs.existsSync(path.join(root, p)));
     if (auto) spec = { module: auto };
   }
   if (!spec) return null;
   try {
-    const { mod } = await importModule(root, spec.module);
+    const { mod } = await importModule(root, spec.module, Boolean(trust || flags.mldsa));
     const verifyName = spec.verify || ["verifyTransactionV2", "verifyV2", "verify"].find((n) => typeof mod[n] === "function");
     const verify = pickExport(mod, spec.verify, ["verifyTransactionV2", "verifyV2", "verify"]);
     if (!verify) return { module: spec.module, error: "verify export not found" + (spec.verify ? " (" + spec.verify + ")" : "") };
     const resignName = spec.resign || ["resignTransactionV2"].find((n) => typeof mod[n] === "function");
     const resign = pickExport(mod, spec.resign, ["resignTransactionV2"]);
     let decode = null;
-    try { decode = (await importModule(path.dirname(path.resolve(root, spec.module)), "./solana-v2-decoder.mjs")).mod.decodeSolanaTransaction; } catch { decode = null; }
+    if (trust) {
+      try { decode = (await importModule(path.dirname(path.resolve(root, spec.module)), "./solana-v2-decoder.mjs", true)).mod.decodeSolanaTransaction; } catch { decode = null; }
+    } else if (typeof mod.decodeSolanaTransaction === "function") {
+      decode = mod.decodeSolanaTransaction;
+    } else if (decoder && typeof decoder.decode === "function") {
+      decode = decoder.decode;
+    }
     return {
       module: spec.module, verify, verifyName, resign: resign || null, resignName,
       keypairFromSeed: typeof mod.mldsa44KeypairFromSeed === "function" ? mod.mldsa44KeypairFromSeed : null,
@@ -2326,18 +2335,46 @@ async function loadMldsaAdapter(root, cfg, flags) {
   }
 }
 
+function checkExecutionFlags(flags = {}, options = {}) {
+  const trust = flags["trust-repo"] === true || options.trustRepo === true;
+  const staticOnly = flags["static-only"] === true || options.staticOnly === true;
+  const explicit = ["decoder", "size-check", "mldsa"].filter((k) => flags[k] !== undefined);
+  for (const k of explicit) {
+    if (typeof flags[k] !== "string" || !flags[k]) throw new Error("--" + k + " needs a value");
+  }
+  const config = options.config || flags.config;
+  if (staticOnly && (trust || explicit.length || config)) {
+    throw new Error("--static-only cannot be combined with --trust-repo, --config, --decoder, --size-check or --mldsa");
+  }
+  if (config && !trust) throw new Error("--config requires --trust-repo; use it only on code you trust");
+  return { trust, staticOnly, explicit };
+}
+
 export async function runSelfCheck(targetPath, options = {}) {
   const root = path.resolve(targetPath || ".");
   if (!fs.existsSync(root)) throw new UsageError("path does not exist: " + targetPath);
   if (!fs.statSync(root).isDirectory()) throw new UsageError("path is not a directory: " + targetPath);
 
+  const flags = options.flags || {};
+  let mode;
+  try { mode = checkExecutionFlags(flags, options); } catch (e) { throw new UsageError(errMsg(e)); }
+  const trust = mode.trust;
+  let executionNote;
+  if (trust) executionNote = "Runtime mode: --trust-repo; the scanned repository is trusted, so its configuration and modules may be loaded.";
+  else if (mode.explicit.length) executionNote = "Runtime mode: explicit modules only (" + mode.explicit.map((k) => "--" + k).join(", ") + "); the scanned repository's configuration and auto-detected modules were not loaded.";
+  else executionNote = "Runtime mode: static-only" + (mode.staticOnly ? " (--static-only)" : " (default)") + "; " + UNTRUSTED + ".";
+
   let cfg = null;
-  let cfgPath = options.config ? path.resolve(options.config) : path.join(root, CONFIG_FILE);
-  if (options.config && !fs.existsSync(cfgPath)) throw new UsageError("config file not found: " + options.config);
-  if (fs.existsSync(cfgPath)) {
-    let parsed;
-    try { parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8")); } catch (e) { throw new UsageError(rel(root, cfgPath) + ": invalid JSON (" + errMsg(e) + ")"); }
-    try { cfg = validateConfig(parsed, rel(root, cfgPath)); } catch (e) { throw new UsageError(e.message); }
+  let cfgPath = null;
+  if (trust) {
+    const requested = options.config || flags.config;
+    cfgPath = requested ? path.resolve(requested) : path.join(root, CONFIG_FILE);
+    if (requested && !fs.existsSync(cfgPath)) throw new UsageError("config file not found: " + requested);
+    if (fs.existsSync(cfgPath)) {
+      let parsed;
+      try { parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8")); } catch (e) { throw new UsageError(rel(root, cfgPath) + ": invalid JSON (" + errMsg(e) + ")"); }
+      try { cfg = validateConfig(parsed, rel(root, cfgPath)); } catch (e) { throw new UsageError(e.message); }
+    }
   }
 
   const vectors = loadVectors();
@@ -2346,10 +2383,9 @@ export async function runSelfCheck(targetPath, options = {}) {
     sources = sources.filter((s) => !cfg.exclude.some((x) => s.rel === x || s.rel.startsWith(x.replace(/\/$/, "") + "/")));
   }
   const pkgs = readPackages(root);
-  const flags = options.flags || {};
-  const adapter = await loadDecoderAdapter(root, cfg, flags);
-  const size = await loadSizeCheck(root, cfg, flags, adapter);
-  const mldsa = await loadMldsaAdapter(root, cfg, flags);
+  const adapter = await loadDecoderAdapter(root, cfg, flags, trust);
+  const size = await loadSizeCheck(root, cfg, flags, adapter, trust);
+  const mldsa = await loadMldsaAdapter(root, cfg, flags, trust, mode.explicit.length && !trust ? adapter : null);
 
   const heuristics = [
     ["size-limits", (src) => checkSizeLimits(src)],
@@ -2389,28 +2425,57 @@ export async function runSelfCheck(targetPath, options = {}) {
     }
   }
 
+  const untrusted = (id, title) => mk(id, title, "runtime", "skipped", UNTRUSTED + ".", { fix: "Rerun with --trust-repo only if you trust the scanned repository.", skipReason: "untrusted" });
+  const readerDisabled = !trust && !flags.decoder;
+  const prefixDisabled = !trust && !flags.decoder && !flags["size-check"];
+  const mldsaDisabled = !trust && !flags.mldsa;
+
+  for (const c of heuristicResults.values()) {
+    if (c.status === "pass") c.status = "no-issue";
+  }
+
   const checks = [];
   checks.push(heuristicResults.get("size-limits"));
-  checks.push(await checkV2RoundTrip(adapter, vectors));
-  checks.push(await check12k(adapter, vectors));
-  checks.push(await checkMldsa(root, mldsa, vectors));
+  checks.push(readerDisabled ? untrusted("v2-round-trip", "V2 reader round trip") : await checkV2RoundTrip(adapter, vectors));
+  checks.push(readerDisabled ? untrusted("simd-0791-12k", "12 KiB probes (SIMD-0791 profile)") : await check12k(adapter, vectors));
+  checks.push(mldsaDisabled ? untrusted("mldsa44-round-trip", "ML-DSA-44 sign and verify round trip") : await checkMldsa(mldsa, vectors));
   checks.push(heuristicResults.get("off-curve-addresses"));
   checks.push(heuristicResults.get("signature-abstraction"));
   checks.push(heuristicResults.get("modern-sdk"));
-  checks.push(await checkMalformedPrefixes(adapter, size, vectors));
+  checks.push(prefixDisabled ? untrusted("malformed-prefixes", "Malformed wire prefixes") : await checkMalformedPrefixes(adapter, size, vectors));
   checks.push(heuristicResults.get("wire-version-detection"));
 
-  const counts = { pass: 0, fail: 0, warn: 0, skipped: 0, info: 0 };
+  const counts = { pass: 0, "no-issue": 0, fail: 0, warn: 0, skipped: 0, info: 0 };
   for (const c of checks) counts[c.status]++;
   const verified = checks.filter((c) => c.kind === "runtime" && c.status !== "info");
   const heuristic = checks.filter((c) => c.kind !== "runtime");
-  const verifiedChecks = { passed: verified.filter((c) => c.status === "pass").length, total: verified.length };
+  const skippedVerified = verified.filter((c) => c.status === "skipped");
+  const verifiedChecks = {
+    passed: verified.filter((c) => c.status === "pass").length,
+    failed: verified.filter((c) => c.status === "fail").length,
+    skipped: skippedVerified.length,
+    total: verified.length,
+  };
   const sourceHeuristics = {
-    noIssueFound: heuristic.filter((c) => c.status === "pass").length,
+    noIssueFound: heuristic.filter((c) => c.status === "no-issue").length,
     flagged: heuristic.filter((c) => c.status === "fail" || c.status === "warn").length,
     skipped: heuristic.filter((c) => c.status === "skipped").length,
   };
-  const verifiedText = "Verified checks: " + verifiedChecks.passed + "/" + verifiedChecks.total + " passed";
+  let verifiedText = "Verified checks: " + verifiedChecks.passed + "/" + verifiedChecks.total + " passed";
+  if (skippedVerified.length) {
+    const reasons = [...new Set(skippedVerified.map((c) => {
+      if (c.skipReason === "untrusted") return UNTRUSTED;
+      if (c.id === "mldsa44-round-trip") return "@noble/post-quantum not available to the tool";
+      if (c.summary.startsWith("No 12,288 B size fixtures")) return "no 12 KiB fixtures available";
+      return "no reader configured";
+    }))];
+    const skippedText = verifiedChecks.skipped + " skipped (" + reasons.join("; ") + ")";
+    if (verifiedChecks.passed === 0) {
+      verifiedText = "Verified checks: 0 passed, " + verifiedChecks.failed + " failed, " + skippedText;
+    } else {
+      verifiedText += (verifiedChecks.failed ? ", " + verifiedChecks.failed + " failed" : "") + ", " + skippedText;
+    }
+  }
   const heuristicText = "Source heuristics: " + sourceHeuristics.noIssueFound + " no issue found, " +
     sourceHeuristics.flagged + " flagged, " + sourceHeuristics.skipped + " skipped";
   const summary = verifiedText + "; " + heuristicText;
@@ -2425,6 +2490,10 @@ export async function runSelfCheck(targetPath, options = {}) {
     scannedPath: options.displayPath || (targetPath ? String(targetPath) : "."),
     commit: gitCommit(root),
     timestamp: new Date().toISOString(),
+    execution: {
+      mode: trust ? "trusted-repo" : mode.explicit.length ? "explicit-modules" : "static-only",
+      note: executionNote,
+    },
     config: cfg ? rel(root, cfgPath) : null,
     filesScanned: sources.length,
     summary,
@@ -2448,12 +2517,6 @@ export async function runSelfCheck(targetPath, options = {}) {
 
 export class UsageError extends Error {}
 
-function countDetails(report) {
-  const info = report.counts.info || 0;
-  return " (" + report.counts.fail + " failed, " + report.counts.warn + " warnings, " + report.counts.skipped + " skipped" +
-    (info ? ", " + info + " info not counted" : "") + ")";
-}
-
 export function formatHuman(report) {
   const L = [];
   L.push("QubitStead PQ readiness self-check v" + report.tool.version + " (self-reported, reproducible)");
@@ -2465,9 +2528,10 @@ export function formatHuman(report) {
   if (report.commitNote) L.push(report.commitNote);
   L.push("Time:    " + report.timestamp);
   if (report.config) L.push("Config:  " + report.config);
+  if (report.execution) L.push(report.execution.note);
   L.push("");
   const tag = { pass: "PASS", fail: "FAIL", warn: "WARN", skipped: "SKIP", info: "INFO" };
-  const heuristicTag = { pass: "NO ISSUE FOUND", fail: "FLAGGED", warn: "WARN", skipped: "SKIP" };
+  const heuristicTag = { "no-issue": "NO ISSUE FOUND", fail: "FLAGGED", warn: "WARN", skipped: "SKIP" };
   for (const c of report.checks) {
     L.push("[" + (c.kind === "runtime" ? tag[c.status] : heuristicTag[c.status]) + "] " + c.id + " - " + c.title + " (" + c.kind + ")");
     L.push("       " + c.summary);
@@ -2475,7 +2539,7 @@ export function formatHuman(report) {
     if (c.fix) L.push("       fix: " + c.fix);
   }
   L.push("");
-  L.push(report.summary + countDetails(report));
+  L.push(report.summary);
   L.push("");
   L.push(...suppressionText(report));
   L.push("");
@@ -2498,7 +2562,8 @@ export function formatMarkdown(report) {
   if (report.commitNote) L.push("- " + report.commitNote);
   L.push("- Generated: " + report.timestamp);
   L.push("- Source files scanned: " + report.filesScanned);
-  L.push("- **" + report.summary + "**" + countDetails(report));
+  if (report.execution) L.push("- " + report.execution.note);
+  L.push("- **" + report.summary + "**");
   L.push("");
   L.push("| Check | Type | Result | Summary |");
   L.push("|---|---|---|---|");
@@ -2545,15 +2610,17 @@ const HELP = "Usage: pq-self-check [path] [options]\n\n" +
   "  --json                 print the JSON report\n" +
   "  --markdown             print a Markdown report\n" +
   "  --out <file>           also write the report (JSON if the name ends in .json, else Markdown)\n" +
-  "  --config <file>        config file (default: <path>/" + CONFIG_FILE + ")\n" +
-  "  --decoder <module>     decoder/encoder module, relative to <path>\n" +
+  "  --static-only          scan source text only (default); no repo config or repo modules are loaded\n" +
+  "  --trust-repo           load the scanned repo config and modules; only use on code you trust\n" +
+  "  --config <file>        config file (default: <path>/" + CONFIG_FILE + "); requires --trust-repo\n" +
+  "  --decoder <module>     decoder/encoder module, relative to <path>; opts in to importing it\n" +
   "  --decode <export>      decode export name\n" +
   "  --encode <export>      encode export name\n" +
   "  --input <bytes|base64|hex> input form passed to decode (default bytes)\n" +
   "  --output <bytes|hex|base64> encoding returned by encode; required for string output\n" +
   "  --size-check <module>  module exporting a size check: check(bytes, opts) -> { version, limit, pass }\n" +
   "  --size-check-export <export> size check export name\n" +
-  "  --mldsa <module>       ML-DSA-44 verify module, relative to <path>\n" +
+  "  --mldsa <module>       ML-DSA-44 verify module, relative to <path>; opts in to importing it\n" +
   "  --mldsa-output <bytes|hex|base64> encoding returned when the ML-DSA-44 module re-signs\n" +
   "  --parent-commit-report mark the saved report as describing the current commit, the parent of the report commit\n" +
   "  --strict               exit 1 if any check fails\n" +
@@ -2573,7 +2640,8 @@ export function parseArgs(argv) {
         const v = eq > 0 ? a.slice(eq + 1) : argv[++i];
         if (v === undefined) throw new UsageError("--" + k + " needs a value");
         flags[k] = v;
-      } else if (["json", "markdown", "strict", "help", "version", "parent-commit-report"].includes(k)) {
+      } else if (["json", "markdown", "strict", "help", "version", "parent-commit-report", "trust-repo", "static-only"].includes(k)) {
+        if ((k === "trust-repo" || k === "static-only") && eq > 0) throw new UsageError("--" + k + " does not take a value");
         flags[k] = true;
       } else {
         throw new UsageError("unknown option --" + k);
@@ -2586,6 +2654,7 @@ export function parseArgs(argv) {
     if (flags[k] !== undefined && !OUTPUT_ENCODINGS.includes(flags[k])) throw new UsageError("--" + k + " must be bytes, hex or base64");
   }
   if (flags.json && flags.markdown) throw new UsageError("--json and --markdown cannot be combined");
+  try { checkExecutionFlags(flags); } catch (e) { throw new UsageError(errMsg(e)); }
   return { flags, target: positional[0] };
 }
 

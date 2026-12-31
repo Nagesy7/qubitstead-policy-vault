@@ -154,9 +154,31 @@ node sdk/bin/qubitstead-pq-check.mjs [path] --markdown
 | `modern-sdk` | source heuristic | SDK generation in use: reports `@solana/kit` and web3.js dependencies and imports separately from actual v1/v2 (0x81/0x82) wire-prefix handling. A dependency or a lone 0x82 literal does not establish wire-version support. |
 | `wire-version-detection` | source heuristic | Transaction version detection using `& 0x80` or `& 0x7f` without parsing the transaction header. |
 
-Runtime checks report `pass`, `fail`, `skipped` or `info`. Source heuristics report `pass` (shown as "no issue found (heuristic)"), `fail` (flagged), `warn` or `skipped`. Results include evidence as `file:line` and a plain-English fix. The headline keeps the two groups separate: "Verified checks: X/Y passed; Source heuristics: N no issue found, M flagged, K skipped". Only vector-backed runtime checks count as verified checks. The flagged heuristic count includes both failures and warnings. The JSON report (`--json`) also includes the tool version, the commit SHA scanned and a timestamp. `--strict` exits 1 if any check fails.
+Runtime checks report `pass`, `fail`, `skipped` or `info`. Source heuristics report `no-issue` (shown as "no issue found (heuristic)"), `fail` (flagged), `warn` or `skipped`. Only vector-backed runtime checks can report `pass`. Results include evidence as `file:line` and a plain-English fix. The headline keeps the two groups separate: "Verified checks: X/Y passed; Source heuristics: N no issue found, M flagged, K skipped". Only vector-backed runtime checks count as verified checks. Skipped verified checks are listed separately, for example "Verified checks: 0 passed, 0 failed, 4 skipped (repo code not trusted; rerun with --trust-repo)" or "Verified checks: 3/4 passed, 1 skipped (...)". The flagged heuristic count includes both failures and warnings. The heuristic headline contains only heuristic counts: no issue found, flagged and skipped.
 
-To run the runtime checks on your own reader, add `pq-self-check.config.json` to the scanned project:
+The JSON report (`--json`) has these reporting fields:
+
+- `checks[]`: `id`, `title`, `kind` (`runtime` or `source heuristic`), `status`, `summary`, `evidence` and `fix`. A runtime check uses `pass`, `fail`, `skipped` or `info`; a source heuristic uses `no-issue`, `fail`, `warn` or `skipped`.
+- `counts`: the number of checks for each status (`pass`, `no-issue`, `fail`, `warn`, `skipped`, `info`). `counts.pass` counts only verified runtime checks.
+- `verifiedChecks`: `passed`, `failed`, `skipped` and `total` for counted runtime checks. Informational results are excluded.
+- `sourceHeuristics`: `noIssueFound`, `flagged` (failures and warnings) and `skipped`.
+- `execution`: `mode` (`static-only`, `trusted-repo` or `explicit-modules`) and a descriptive `note`.
+
+The JSON report also includes `summary`, the tool version, the commit SHA scanned and a timestamp. `--strict` exits 1 if any check fails.
+
+By default, the tool is static-only: it reads source text and `package.json` dependency data, but it does not read the scanned repository's `pq-self-check.config.json`, auto-detect its modules or import any code from it. All runtime checks are then reported as skipped with "repo code not trusted; rerun with --trust-repo". `--static-only` selects this same mode explicitly and cannot be combined with options that enable runtime checks.
+
+To run the runtime checks, pass `--trust-repo`. This reads the scanned repository's configuration, auto-detects its decoder and ML-DSA-44 modules, and imports configured or detected modules into the tool's own Node process. **Only use `--trust-repo` on code you trust.** The imported code runs with your permissions.
+
+```bash
+node scripts/pq-self-check.mjs [path] --trust-repo
+```
+
+Explicit `--decoder <module>`, `--mldsa <module>` and `--size-check <module>` paths also opt in, but only for the modules named on the command line. They do not read the repository's configuration or auto-detect other modules; the module you name can still load its own imports. Only name modules you trust. `--config <file>` requires `--trust-repo`.
+
+The tool resolves `@noble/post-quantum` only from its own installation location, never from the scanned repository. Every report states which runtime mode was used.
+
+With `--trust-repo`, to run the runtime checks on your own reader, add `pq-self-check.config.json` to the scanned project:
 
 ```json
 {
@@ -170,11 +192,11 @@ To run the runtime checks on your own reader, add `pq-self-check.config.json` to
 
 The malformed-prefix check also needs to observe how the probe is classified. Optional `decoder.version` names a function `version(wire, opts)` that returns `legacy`, `v0`, 0, 1 or 2, and optional `decoder.limit` names a function `limit(version, opts)` that returns the size limit. Alternatively, optional `sizeCheck` takes `{ "module": "src/size.mjs", "check": "checkSize", "input": "bytes" }`; its function `checkSize(wire, opts)` returns `{ version, limit, pass }` and can be used without a decoder. If no classifier is exposed, the tool uses a structured error or a rejection message that states the legacy 1,232 B limit; otherwise the prefix check fails rather than assuming a result.
 
-The same settings can be passed as `--decoder`, `--decode`, `--encode`, `--input`, `--output`, `--size-check`, `--size-check-export`, `--mldsa` and `--mldsa-output`. Without a config, the tool auto-detects `sdk/solana-v2-decoder.mjs` and `sdk/solana-v2-mldsa44.mjs`, which is how it checks this SDK. The tool imports configured modules into its own Node process, so run it only on code you trust.
+The same settings can be passed as `--decoder`, `--decode`, `--encode`, `--input`, `--output`, `--size-check`, `--size-check-export`, `--mldsa` and `--mldsa-output`. With `--trust-repo` and without a config, the tool auto-detects `sdk/solana-v2-decoder.mjs` and `sdk/solana-v2-mldsa44.mjs`, which is how it checks this SDK. The tool imports configured modules into its own Node process, so use `--trust-repo` or explicit module options only on code you trust.
 
 The source heuristics inspect source text. They can miss limits written in an unusual way, built at runtime, or hidden in generated code, they do not scan Rust or other languages, and they skip tests, fixtures, docs, vendor and dependency folders. Lines marked `pq-self-check-ignore` are skipped, and each one is counted and listed in the report with its `file:line`. Each report ends with a list of what the self-check cannot detect.
 
-Our own result is saved in [`docs/pq-self-check-report.md`](docs/pq-self-check-report.md) and [`docs/pq-self-check-report.json`](docs/pq-self-check-report.json). The saved report describes its parent commit, which contains the tool. To regenerate it from that commit, run `node scripts/pq-self-check.mjs . --parent-commit-report --out docs/pq-self-check-report.json` and repeat with `docs/pq-self-check-report.md`. The runtime checks use the public SolPQ compatibility vectors, MIT licensed; see [`sdk/test/vectors/NOTICE-solpq.md`](sdk/test/vectors/NOTICE-solpq.md). Developer-reviewed, not independently audited.
+Our own result is saved in [`docs/pq-self-check-report.md`](docs/pq-self-check-report.md) and [`docs/pq-self-check-report.json`](docs/pq-self-check-report.json). The saved report was generated with `--trust-repo` on this repository and states that runtime mode. It describes its parent commit, which contains the tool. To regenerate it from that commit, run `node scripts/pq-self-check.mjs . --trust-repo --parent-commit-report --out docs/pq-self-check-report.json` and repeat with `docs/pq-self-check-report.md`. The runtime checks use the public SolPQ compatibility vectors, MIT licensed; see [`sdk/test/vectors/NOTICE-solpq.md`](sdk/test/vectors/NOTICE-solpq.md). Developer-reviewed, not independently audited.
 
 ## Zero Admin Keys / Non-Custodial Verification
 
