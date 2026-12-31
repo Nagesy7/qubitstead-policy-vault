@@ -2,10 +2,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$DIR/.." && pwd)"
-LEAN_BIN="${LEAN_BIN:-/home/box/.elan/bin/lean}"
-if ! command -v "$LEAN_BIN" >/dev/null 2>&1; then
-  LEAN_BIN="lean"
-fi
+LEAN_BIN="${LEAN_BIN:-lean}"
 
 echo "[lean4] Checking PolicyVaultV3 + Audit/{Headline,Never,Exit} + AxiomAudit with $("$LEAN_BIN" --version)"
 
