@@ -1,16 +1,19 @@
-// QubitStead Zero-Dependency Solana Transaction Wire Decoder (Legacy, V0, V1, and V2 / SIMD-0742 + SIMD-0759)
-// Passes 3/3 SolPQ Interop controls (Legacy, V0, V1) + 4/4 Edgenet V2 ML-DSA-44 fixtures (up to 8,192 B).
+// QubitStead Zero-Dependency Solana Transaction Wire Decoder and Encoder (Legacy, V0, V1, and V2 / SIMD-0742 + SIMD-0759)
+// decodeSolanaTransaction reads all four formats; encodeSolanaTransaction writes them back byte for byte.
+// Size limits: legacy/v0 1,232 B; v1/v2 8,192 B by default, or 12,288 B with { profile: "simd-0791" }.
+// opts.maxBytes can only lower these limits.
 // Zero npm dependencies · zero preview packages · strict bounds & trailing-byte checks · returns exact signedBytes.
 
 const B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export const V2_EDGENET_MTU_BYTES = 8192;
-export const V2_MAX_BYTES = 12288; // 12 KiB wire-probe ceiling (override via opts.maxBytes)
+export const V2_MAX_BYTES = 12288; // 12 KiB limit, only with { profile: "simd-0791" }
 export const V2_MAX_SIGNERS = 12;
 export const V2_MAX_ADDRESSES = 64;
 export const V2_MAX_INSTRUCTIONS = 64;
 export const MLDSA44_PK_LEN = 1312;
 export const MLDSA44_SIG_LEN = 2420;
 export const ED25519_SIG_LEN = 64;
+export const LEGACY_PACKET_BYTES = 1232; // packet limit for legacy and v0
 
 export function base58Encode(u8) {
   if (u8.length === 0) return "";
@@ -157,10 +160,24 @@ function decodeConfigValues(mask, bytes, off) {
   return { config, next: off };
 }
 
-function decodeV1OrV2(bytes, version, maxBytes = V2_MAX_BYTES) {
-  if (bytes.length > maxBytes) {
-    throw new Error(`V${version} transaction exceeds ${maxBytes} bytes`);
+function tighten(limit, value, name) {
+  if (value === undefined || value === null) return limit;
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+  return Math.min(limit, value);
+}
+
+// Shared size rule for the decoder, encoder and size checks.
+export function wireSizeLimit(version, opts = {}) {
+  let limit = LEGACY_PACKET_BYTES;
+  if (version === 1 || version === 2) {
+    limit = opts.profile === "simd-0791" ? V2_MAX_BYTES : V2_EDGENET_MTU_BYTES;
+    if (opts.strictMtu) limit = Math.min(limit, V2_EDGENET_MTU_BYTES);
   }
+  return tighten(limit, opts.maxBytes, "maxBytes");
+}
+
+// The fixed 42-byte header of a v1 or v2 transaction.
+function parseV1OrV2Header(bytes) {
   if (bytes.length < 42) throw new Error("Truncated V1/V2 header");
 
   const requiredSignatures = bytes[1];
@@ -182,6 +199,35 @@ function decodeV1OrV2(bytes, version, maxBytes = V2_MAX_BYTES) {
     throw new Error("readonlyNonSigners exceeds non-signer addresses");
   }
   if (numInstructions > V2_MAX_INSTRUCTIONS) throw new Error(`Invalid numInstructions: ${numInstructions}`);
+  if ((configMask & ~0x1f) !== 0) throw new Error(`Unknown V1/V2 config bit set: 0x${configMask.toString(16)}`);
+  if ((configMask & 0x03) !== 0 && (configMask & 0x03) !== 0x03) throw new Error("Only half of the priority fee config is set");
+
+  return { requiredSignatures, readonlySigners, readonlyNonSigners, configMask, lifetime, numInstructions, numAddresses };
+}
+
+/**
+ * Wire version of a serialized transaction.
+ * Legacy and v0 start with the shortvec signature count (high bit clear) and return "legacy".
+ * 0x81 (v1) and 0x82 (v2) return 1 or 2 only when the v1/v2 header parses.
+ * Any other high-bit prefix, or an invalid v1/v2 header, also returns "legacy"
+ * so that the conservative 1,232 B limit applies.
+ */
+export function transactionWireVersion(rawBytes) {
+  if (!rawBytes || rawBytes.length === 0) return "legacy";
+  if (rawBytes[0] !== 0x81 && rawBytes[0] !== 0x82) return "legacy";
+  try {
+    parseV1OrV2Header(rawBytes);
+  } catch {
+    return "legacy";
+  }
+  return rawBytes[0] === 0x81 ? 1 : 2;
+}
+
+function decodeV1OrV2(bytes, version, maxBytes = V2_EDGENET_MTU_BYTES) {
+  if (bytes.length > maxBytes) {
+    throw new Error(`V${version} transaction exceeds ${maxBytes} bytes`);
+  }
+  const { requiredSignatures, readonlySigners, readonlyNonSigners, configMask, lifetime, numInstructions, numAddresses } = parseV1OrV2Header(bytes);
 
   let off = 42;
   if (off + numAddresses * 32 > bytes.length) throw new Error("Truncated static addresses");
@@ -286,6 +332,9 @@ function decodeV1OrV2(bytes, version, maxBytes = V2_MAX_BYTES) {
 }
 
 function decodeLegacyOrV0(bytes) {
+  if (bytes.length > LEGACY_PACKET_BYTES) {
+    throw new Error(`Legacy/V0 transaction exceeds ${LEGACY_PACKET_BYTES} bytes`);
+  }
   let off = 0;
   const sigCount = readShortVec(bytes, off);
   off = sigCount.next;
@@ -398,9 +447,107 @@ export function decodeSolanaTransaction(input, opts = {}) {
   // V1 (0x81) and V2 (0x82) start with version prefix byte (high bit set)
   if ((bytes[0] & 0x80) !== 0) {
     const version = bytes[0] & 0x7f;
-    const maxBytes = opts.strictMtu ? V2_EDGENET_MTU_BYTES : (opts.maxBytes ?? V2_MAX_BYTES);
-  if (version === 1 || version === 2) return decodeV1OrV2(bytes, version, maxBytes);
+    if (version === 1 || version === 2) return decodeV1OrV2(bytes, version, wireSizeLimit(version, opts));
     throw new Error(`Unsupported versioned transaction header: 0x${bytes[0].toString(16)}`);
   }
+  const limit = wireSizeLimit("legacy", opts);
+  if (bytes.length > limit) throw new Error(`Legacy/V0 transaction exceeds ${limit} bytes`);
   return decodeLegacyOrV0(bytes);
+}
+
+function encodeShortVec(value) {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffff) throw new Error("shortvec value out of range");
+  const out = [];
+  let n = value;
+  for (;;) {
+    const byte = n & 0x7f;
+    n >>= 7;
+    if (n === 0) {
+      out.push(byte);
+      break;
+    }
+    out.push(byte | 0x80);
+  }
+  return Uint8Array.from(out);
+}
+
+function concatBytes(parts) {
+  let total = 0;
+  for (const part of parts) total += part.length;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const part of parts) {
+    out.set(part, off);
+    off += part.length;
+  }
+  return out;
+}
+
+function signatureBytes(slot) {
+  const sig = slot && slot.signature;
+  if (!(sig instanceof Uint8Array)) throw new Error("Decoded signature slot is missing signature bytes");
+  return sig;
+}
+
+/**
+ * Re-serialise a transaction returned by decodeSolanaTransaction to its wire bytes.
+ *
+ * The decoder keeps the exact signed message bytes in `signedBytes`, so the writer
+ * rebuilds the signature framing around them:
+ * - legacy / v0: shortvec signature count, 64-byte Ed25519 signatures, message
+ * - v1: message, then 64-byte Ed25519 signatures
+ * - v2: message, then typed slots (0x00 + Ed25519 signature, or 0x01 + bump + ML-DSA-44 key + signature)
+ *
+ * Size limits match the decoder: legacy/v0 up to the 1,232 B packet limit, v1/v2 up to
+ * 8,192 B by default (Edgenet), or 12,288 B with { profile: "simd-0791" }.
+ */
+export function encodeSolanaTransaction(decoded, opts = {}) {
+  if (!decoded || typeof decoded !== "object") throw new Error("Expected a decoded transaction");
+  if (!(decoded.signedBytes instanceof Uint8Array)) throw new Error("Decoded transaction is missing signedBytes");
+  if (!Array.isArray(decoded.signatures) || decoded.signatures.length === 0) {
+    throw new Error("Decoded transaction has no signatures");
+  }
+  const format = decoded.format;
+  let out;
+  if (format === "v2" || format === "v1") {
+    const parts = [decoded.signedBytes];
+    for (const slot of decoded.signatures) {
+      const sig = signatureBytes(slot);
+      if (format === "v1" && slot.scheme !== "ed25519") throw new Error("V1 signatures must be Ed25519");
+      if (slot.scheme === "ed25519") {
+        if (sig.length !== ED25519_SIG_LEN) throw new Error("Invalid Ed25519 signature length");
+        if (format === "v2") parts.push(Uint8Array.of(0x00));
+        parts.push(sig);
+      } else if (slot.scheme === "ml-dsa-44") {
+        if (!Number.isInteger(slot.bump) || slot.bump < 0 || slot.bump > 255) throw new Error("Invalid ML-DSA-44 bump");
+        if (!(slot.publicKey instanceof Uint8Array) || slot.publicKey.length !== MLDSA44_PK_LEN) {
+          throw new Error("Invalid ML-DSA-44 public key length");
+        }
+        if (sig.length !== MLDSA44_SIG_LEN) throw new Error("Invalid ML-DSA-44 signature length");
+        parts.push(Uint8Array.of(0x01, slot.bump), slot.publicKey, sig);
+      } else {
+        throw new Error(`Unsupported signature scheme: ${slot.scheme}`);
+      }
+    }
+    out = concatBytes(parts);
+    const version = format === "v1" ? 1 : 2;
+    if (transactionWireVersion(out) !== version) {
+      throw new Error(`Encoded bytes do not have a valid ${format} header`);
+    }
+    const limit = wireSizeLimit(version, opts);
+    if (out.length > limit) throw new Error(`${format === "v1" ? "V1" : "V2"} transaction exceeds ${limit} bytes`);
+  } else if (format === "legacy" || format === "v0") {
+    const sigs = decoded.signatures.map((slot) => {
+      if (slot.scheme !== "ed25519") throw new Error("Legacy/V0 signatures must be Ed25519");
+      const sig = signatureBytes(slot);
+      if (sig.length !== ED25519_SIG_LEN) throw new Error("Invalid Ed25519 signature length");
+      return sig;
+    });
+    out = concatBytes([encodeShortVec(sigs.length), ...sigs, decoded.signedBytes]);
+    const limit = wireSizeLimit("legacy", opts);
+    if (out.length > limit) throw new Error(`Legacy/V0 transaction exceeds ${limit} bytes`);
+  } else {
+    throw new Error(`Unsupported decoded transaction format: ${format}`);
+  }
+  return out;
 }

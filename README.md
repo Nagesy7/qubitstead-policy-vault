@@ -111,7 +111,13 @@ npx qubitstead-vault verify-program --cluster mainnet
 
 ### Solana V2 wire decoder
 
-[`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) is a zero-dependency decoder for Solana Legacy, v0, v1 and V2 transaction wire bytes. Its public reader is `decodeSolanaTransaction`. It supports the 8 KiB Edgenet MTU and 12 KiB wire probes.
+[`sdk/solana-v2-decoder.mjs`](sdk/solana-v2-decoder.mjs) is a zero-dependency decoder for Solana Legacy, v0, v1 and V2 transaction wire bytes. Its public reader is `decodeSolanaTransaction`.
+
+`encodeSolanaTransaction` writes a decoded transaction back to wire bytes, so a decode followed by an encode can be checked byte for byte. The decoder and encoder keep the 1,232 B packet limit for legacy and v0, accept v1 and v2 up to 8,192 B by default (Edgenet), and accept up to 12,288 B only with `{ profile: "simd-0791" }` (the proposed SIMD-0791 target). `opts.maxBytes` can only lower these limits.
+
+`checkTxBytes` in [`sdk/pq-expansion-core.mjs`](sdk/pq-expansion-core.mjs) and [`scripts/ci-size-gate.mjs`](scripts/ci-size-gate.mjs) use the same limits. A transaction is treated as v1 or v2 only when its first byte is `0x81` or `0x82` and the v1/v2 header parses; otherwise the 1,232 B limit applies. `maxTx` can only lower the limit. See [CHANGELOG.md](CHANGELOG.md) for changes to the returned `mtu` and `headroom` fields.
+
+[`sdk/solana-v2-mldsa44.mjs`](sdk/solana-v2-mldsa44.mjs) signs and verifies V2 transactions with ML-DSA-44 (FIPS 204) and Ed25519 through the optional `@noble/post-quantum` and `@noble/curves` packages. Signing is deterministic, and the tests re-sign the saved public test vectors and compare the result byte for byte. Developer-reviewed, not independently audited.
 
 ### On-chain devnet addresses
 

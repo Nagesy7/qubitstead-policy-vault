@@ -5,6 +5,7 @@
    Developer-reviewed, not independently audited. No network calls. */
 
 import { MAINNET_V3_PROGRAM_ID } from "./constants.mjs";
+import { transactionWireVersion, wireSizeLimit } from "./solana-v2-decoder.mjs";
 import { PQ_SCHEMES, getScheme, buildAgilePreimage, createVerifierRegistry } from "./pq-verifier-registry.mjs";
 
 export { PQ_SCHEMES, getScheme, buildAgilePreimage, createVerifierRegistry, MAINNET_V3_PROGRAM_ID };
@@ -45,6 +46,10 @@ const MAX_TTL_SECS = 86400 * 30;
 export const VALID_CLUSTERS = Object.freeze(new Set(["mainnet-beta", "devnet", "testnet", "localnet", "edgenet"]));
 const LAMPORTS_PER_BYTE = 2575n;
 export const SOLANA_TX_MTU = 1232;
+// SIMD-0742 raises the v1/v2 transaction limit to 8,192 B on Edgenet.
+export const SOLANA_V2_TX_MTU = 8192;
+// SIMD-0791 proposes a 12 KiB target, modelled as 12,288 B. It is not an Edgenet limit.
+export const SOLANA_V2_TX_TARGET_MTU = 12288;
 
 export const COND = Object.freeze({
   time: 0,
@@ -529,10 +534,46 @@ export async function checkElfBytes(buf, maxElf = 0) {
   return { kind: "elf", bytes, maxElf: maxElf || null, delta, sha256, rentLamports, rentSol, pass, elfMagic };
 }
 
-export function checkTxBytes(rawBytes, maxTx = SOLANA_TX_MTU) {
-  const limit = Math.min(maxTx || SOLANA_TX_MTU, SOLANA_TX_MTU);
+/**
+ * Wire version of a serialized transaction.
+ * Returns 1 or 2 only for a 0x81/0x82 prefix followed by a valid v1/v2 header.
+ * Everything else returns "legacy" and uses the 1,232 B limit.
+ */
+export { transactionWireVersion } from "./solana-v2-decoder.mjs";
+
+/**
+ * Version-aware transaction size limit.
+ * legacy/v0: 1,232 B. v1/v2: 8,192 B (Edgenet, SIMD-0742), or 12,288 B with
+ * { profile: "simd-0791" } for the proposed 12 KiB target.
+ * An explicit opts.maxBytes can only lower the limit.
+ */
+export function transactionSizeLimit(wireVersion, opts = {}) {
+  return wireSizeLimit(wireVersion, opts);
+}
+
+/**
+ * Check a serialized transaction against the size limit for its wire version.
+ * An explicit maxTx can only tighten the version limit, never raise it.
+ */
+export function checkTxBytes(rawBytes, maxTx, opts = {}) {
+  const version = transactionWireVersion(rawBytes);
+  let limit = transactionSizeLimit(version, opts);
+  if (maxTx !== undefined && maxTx !== null) {
+    if (!Number.isInteger(maxTx) || maxTx <= 0) throw new Error("maxTx must be a positive integer");
+    limit = Math.min(limit, maxTx);
+  }
   const bytes = rawBytes.length;
-  return { kind: "tx", bytes, limit, mtu: SOLANA_TX_MTU, delta: bytes - limit, headroom: SOLANA_TX_MTU - bytes, pass: bytes <= limit };
+  return {
+    kind: "tx",
+    version,
+    profile: opts.profile === "simd-0791" ? "simd-0791" : "edgenet",
+    bytes,
+    limit,
+    mtu: limit,
+    delta: bytes - limit,
+    headroom: limit - bytes,
+    pass: bytes <= limit,
+  };
 }
 
 async function manifestSigningBytes(m, pkSha256, algId = "falcon-512") {

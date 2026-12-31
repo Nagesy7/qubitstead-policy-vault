@@ -1,6 +1,6 @@
 /**
  * QubitStead SolPQ Runtime Verifier Adapter (r1)
- * Bridges QubitStead's audited `solana-v2-decoder.mjs r4` (813115ff) +
+ * Bridges QubitStead's developer-reviewed `solana-v2-decoder.mjs r4` (813115ff) +
  * `pq-verifier-registry.mjs r2` (769e7a85) into SolPQ's official
  * `compat/pq/run.mjs --verifier` FIPS 204 ML-DSA-44 + SIMD-0759 TxV2 suite.
  */
@@ -91,8 +91,8 @@ export function verifyVector(vector) {
     const expectedSig = hexToBytes(vector.signature_hex);
     const expectedSignerAddr = hexToBytes(vector.signer_address_hex);
 
-    // 1. Decode with QubitStead's audited SIMD-0759 V2 decoder (header, MTU <= 12288, PDA bump/pk->address)
-    const decoded = decodeSolanaTransaction(wireBytes);
+    // 1. Decode with QubitStead's developer-reviewed SIMD-0759 V2 decoder (header, ≤ 12,288 B under simd-0791 (8,192 B default), PDA bump/pk->address)
+    const decoded = decodeSolanaTransaction(wireBytes, { profile: "simd-0791" });
     if (decoded.version !== 2) {
       return { verified: false, reason: "Not a V2 transaction" };
     }

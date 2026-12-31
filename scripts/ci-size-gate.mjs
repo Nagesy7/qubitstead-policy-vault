@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
  * QubitStead CI Size Regression Gate (zero dependencies)
- * Flags Solana wire transaction MTU overflows (>1,232 B) and sBPF ELF size/rent increases in CI.
+ * Flags oversized Solana wire transactions (version-aware limits) and sBPF ELF size/rent increases in CI.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { checkTxBytes as sdkCheckTxBytes } from '../sdk/pq-expansion-core.mjs';
+export { transactionWireVersion } from '../sdk/solana-v2-decoder.mjs';
 
 const SOLANA_TX_MTU = 1232;
 const LAMPORTS_PER_BYTE = 2575n;
@@ -36,12 +38,12 @@ export function checkElf(elfPath, maxElf = 0) {
   return { kind: 'elf', path: elfPath, bytes, maxElf: maxElf || null, delta, sha256, rentLamports, rentSol, pass };
 }
 
-export function checkTxBytes(rawBytes, maxTx = SOLANA_TX_MTU) {
-  const limit = Math.min(maxTx || SOLANA_TX_MTU, SOLANA_TX_MTU);
-  const bytes = rawBytes.length;
-  const delta = bytes - limit;
-  const pass = bytes <= limit;
-  return { kind: 'tx', bytes, limit, mtu: SOLANA_TX_MTU, delta, headroom: SOLANA_TX_MTU - bytes, pass };
+// Version-aware limits shared with the SDK:
+// legacy/v0 keep the 1,232 B packet limit; v1/v2 allow 8,192 B on Edgenet (SIMD-0742),
+// or 12,288 B with profile 'simd-0791' (the proposed 12 KiB target).
+export function checkTxBytes(rawBytes, maxTx, opts = {}) {
+  const { kind, version, bytes, limit, mtu, delta, headroom, pass } = sdkCheckTxBytes(rawBytes, maxTx, opts);
+  return { kind, version, bytes, limit, mtu, delta, headroom, pass };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -64,13 +66,18 @@ if (args.elf) {
   }
   results.push(checkElf(args.elf, maxElf));
 }
-let maxTx = SOLANA_TX_MTU;
+let maxTx; // unset: use the version-aware limit
+let profile;
 if (args['max-tx'] !== undefined) {
   maxTx = Number(args['max-tx']);
   if (!Number.isInteger(maxTx) || maxTx <= 0) { console.error('invalid --max-tx'); process.exit(2); }
 }
-if (args['tx-base64']) results.push(checkTxBytes(Buffer.from(args['tx-base64'], 'base64'), maxTx));
-if (args['tx-file']) results.push(checkTxBytes(Buffer.from(fs.readFileSync(args['tx-file'], 'utf8').trim(), 'base64'), maxTx));
+if (args.profile !== undefined) {
+  if (args.profile !== 'edgenet' && args.profile !== 'simd-0791') { console.error('invalid --profile (edgenet|simd-0791)'); process.exit(2); }
+  profile = args.profile;
+}
+if (args['tx-base64']) results.push(checkTxBytes(Buffer.from(args['tx-base64'], 'base64'), maxTx, { profile }));
+if (args['tx-file']) results.push(checkTxBytes(Buffer.from(fs.readFileSync(args['tx-file'], 'utf8').trim(), 'base64'), maxTx, { profile }));
 if (results.length === 0) { console.error('Usage: ci-size-gate.mjs --elf <so> [--max-elf N] | --tx-base64 <b64> [--max-tx N] | --self-test'); process.exit(2); }
 const allPass = results.every((r) => r.pass);
 console.log(JSON.stringify({ ok: allPass, results }, null, 2));
