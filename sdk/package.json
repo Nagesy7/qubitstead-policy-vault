@@ -132,7 +132,8 @@
   "types": "./index.d.ts",
   "bin": {
     "qubitstead-vault": "bin/qubitstead-vault.mjs",
-    "qs-vault": "bin/qubitstead-vault.mjs"
+    "qs-vault": "bin/qubitstead-vault.mjs",
+    "qubitstead-pq-check": "bin/qubitstead-pq-check.mjs"
   },
   "files": [
     "bin",

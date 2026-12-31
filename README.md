@@ -133,6 +133,49 @@ npx qubitstead-vault verify-program --cluster mainnet
 
 The Break the Cap demo publishes this devnet delegate so anyone can try to drain the honeypot vault; the on-chain policy is what limits it.
 
+### PQ readiness self-check
+
+[`scripts/pq-self-check.mjs`](scripts/pq-self-check.mjs) is a self-reported, reproducible self-check that any Solana JS/TS project can run on its own source, and on its own transaction reader when one is configured. The independent index for Solana post-quantum readiness is [SolPQ](https://solpq.xyz); this self-check does not produce a SolPQ result.
+
+```bash
+node scripts/pq-self-check.mjs [path] [--json]
+node sdk/bin/qubitstead-pq-check.mjs [path] --markdown
+```
+
+| Check | Type | What it looks for |
+|---|---|---|
+| `size-limits` | source heuristic | 1,232 B caps applied outside a version-dependent branch or a version-keyed limit. Constants are tracked across files. Version-aware limits are 1,232 B for legacy/v0, 8,192 B for v1/v2, and 12,288 B only with the SIMD-0791 profile. |
+| `v2-round-trip` | runtime | Decodes and re-encodes the 7 saved public wires and compares bytes. Needs a reader (see below). |
+| `simd-0791-12k` | runtime | Round-trips the 12,288 B V2 fixtures with `{ profile: "simd-0791" }`. |
+| `malformed-prefixes` | runtime | Checks that the reader rejects 18 malformed-prefix vectors. A 3,000 B wire starting `0x81 0x01` must be classified as legacy with a 1,232 B limit and rejected. Runs with a decoder or a size check. |
+| `mldsa44-round-trip` | runtime | ML-DSA-44 verification of the public PQ vectors with the project's verifier. Without a project verifier, a sign/verify round trip with `@noble/post-quantum` is shown as `info` and is not counted. Skipped, never passed, when the library cannot be loaded. |
+| `off-curve-addresses` | source heuristic | Checks that require addresses to be on the Ed25519 curve (PDAs, ATAs and ML-DSA-44 signer addresses are off-curve). |
+| `signature-abstraction` | source heuristic | Fixed 64-byte signature checks, allocations and slices that do not select a signature scheme. |
+| `modern-sdk` | source heuristic | SDK generation in use: reports `@solana/kit` and web3.js dependencies and imports separately from actual v1/v2 (0x81/0x82) wire-prefix handling. A dependency or a lone 0x82 literal does not establish wire-version support. |
+| `wire-version-detection` | source heuristic | Transaction version detection using `& 0x80` or `& 0x7f` without parsing the transaction header. |
+
+Runtime checks report `pass`, `fail`, `skipped` or `info`. Source heuristics report `pass` (shown as "no issue found (heuristic)"), `fail` (flagged), `warn` or `skipped`. Results include evidence as `file:line` and a plain-English fix. The headline keeps the two groups separate: "Verified checks: X/Y passed; Source heuristics: N no issue found, M flagged, K skipped". Only vector-backed runtime checks count as verified checks. The flagged heuristic count includes both failures and warnings. The JSON report (`--json`) also includes the tool version, the commit SHA scanned and a timestamp. `--strict` exits 1 if any check fails.
+
+To run the runtime checks on your own reader, add `pq-self-check.config.json` to the scanned project:
+
+```json
+{
+  "decoder": { "module": "src/reader.mjs", "decode": "decode", "encode": "encode", "input": "bytes", "output": "bytes" },
+  "mldsa44": { "module": "src/pq.mjs", "verify": "verifyTransactionV2" },
+  "exclude": ["examples"]
+}
+```
+
+`decode(bytes, opts)` must return a value that `encode(decoded, opts)` turns back into wire bytes. `decoder.input` is `bytes` (default), `base64` or `hex`. If the encoder returns a string, set `decoder.output` to `hex` or `base64`; the tool does not guess the encoding. The same applies to `mldsa44.output` when the ML-DSA-44 module re-signs.
+
+The malformed-prefix check also needs to observe how the probe is classified. Optional `decoder.version` names a function `version(wire, opts)` that returns `legacy`, `v0`, 0, 1 or 2, and optional `decoder.limit` names a function `limit(version, opts)` that returns the size limit. Alternatively, optional `sizeCheck` takes `{ "module": "src/size.mjs", "check": "checkSize", "input": "bytes" }`; its function `checkSize(wire, opts)` returns `{ version, limit, pass }` and can be used without a decoder. If no classifier is exposed, the tool uses a structured error or a rejection message that states the legacy 1,232 B limit; otherwise the prefix check fails rather than assuming a result.
+
+The same settings can be passed as `--decoder`, `--decode`, `--encode`, `--input`, `--output`, `--size-check`, `--size-check-export`, `--mldsa` and `--mldsa-output`. Without a config, the tool auto-detects `sdk/solana-v2-decoder.mjs` and `sdk/solana-v2-mldsa44.mjs`, which is how it checks this SDK. The tool imports configured modules into its own Node process, so run it only on code you trust.
+
+The source heuristics inspect source text. They can miss limits written in an unusual way, built at runtime, or hidden in generated code, they do not scan Rust or other languages, and they skip tests, fixtures, docs, vendor and dependency folders. Lines marked `pq-self-check-ignore` are skipped, and each one is counted and listed in the report with its `file:line`. Each report ends with a list of what the self-check cannot detect.
+
+Our own result is saved in [`docs/pq-self-check-report.md`](docs/pq-self-check-report.md) and [`docs/pq-self-check-report.json`](docs/pq-self-check-report.json). The saved report describes its parent commit, which contains the tool. To regenerate it from that commit, run `node scripts/pq-self-check.mjs . --parent-commit-report --out docs/pq-self-check-report.json` and repeat with `docs/pq-self-check-report.md`. The runtime checks use the public SolPQ compatibility vectors, MIT licensed; see [`sdk/test/vectors/NOTICE-solpq.md`](sdk/test/vectors/NOTICE-solpq.md). Developer-reviewed, not independently audited.
+
 ## Zero Admin Keys / Non-Custodial Verification
 
 The program has **no global administrator, no hardcoded privileged key, and no hidden instruction**. Every key that can act on a vault is chosen by that vault's owner at initialization and stored inside that vault's own PDA.
